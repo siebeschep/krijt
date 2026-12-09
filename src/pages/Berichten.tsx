@@ -226,7 +226,7 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
   const groepen = useMemo(() => {
     const g: { label: string; ids: string[] }[] = []
     if (beheert) {
-      const klassen = rol === 'admin' ? basis.klassen : basis.klassen.filter((k) => basis.lesgroepen.some((l) => l.klas_id === k.id && l.leerkracht_id === ik.id))
+      const klassen = rol === 'admin' ? basis.klassen : basis.klassen.filter((k) => basis.lesgroepen.some((l) => l.klas_id === k.id && basis.geeftLes(l.id, ik.id)))
       for (const k of klassen) {
         const ll = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === k.id).map((p) => p.id)
         g.push({ label: `Leerlingen ${k.naam}`, ids: ll })
@@ -239,7 +239,7 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
       }
     } else {
       const klasIds = new Set([doel?.klas_id, ...kinderen.map((k) => k.klas_id)].filter(Boolean))
-      const lk = [...new Set(basis.lesgroepen.filter((l) => klasIds.has(l.klas_id)).map((l) => l.leerkracht_id).filter(Boolean))] as string[]
+      const lk = [...new Set(basis.lesgroepen.filter((l) => klasIds.has(l.klas_id)).flatMap((l) => [...basis.lkVanLesgroep(l.id), ...basis.rooster.filter((s) => s.lesgroep_id === l.id).flatMap((s) => basis.lkVanSlot(s))]).map((k) => k.profiel_id).filter(Boolean))] as string[]
       g.push({ label: 'Mijn leerkrachten', ids: lk })
     }
     return g.filter((x) => x.ids.length)

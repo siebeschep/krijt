@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, FileText, FolderOpen, Link2, Paperclip, Plus, Trash2, Upload } from 'lucide-react'
-import { useEvaluaties, useItems, useMaterialen, useMij, useStatus } from '../lib/data'
+import { lkNamen, useEvaluaties, useItems, useMaterialen, useMij, useStatus } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { AgendaItem, Materiaal } from '../lib/types'
 import { cn, dagLabel, fmt, komma, markdown, naam, pctKleur, pctStatus, plusDagen, vandaag } from '../lib/utils'
@@ -32,14 +32,15 @@ export function Vakken() {
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {lijst.map((l) => {
                 const vak = basis.vak.get(l.vak_id)
-                const lk = basis.profiel.get(l.leerkracht_id ?? '')
+                const lks = basis.lkVanLesgroep(l.id)
+                const lk = lks.some((k) => k.profiel_id === ik.id) ? (lks.length > 1 ? `Jij en ${lks.length - 1} andere` : 'Jij') : lkNamen(lks)
                 const volgend = (items.data ?? []).find((i) => i.lesgroep_id === l.id && i.type !== 'info')
                 return (
                   <Link key={l.id} to={`/vakken/${l.id}`} className="group relative overflow-hidden rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-[var(--c)]" style={{ ['--c' as string]: vak?.kleur }}>
                     <span className="absolute inset-x-0 top-0 h-1" style={{ background: vak?.kleur }} />
                     <VakBlok vak={vak} groot />
                     <p className="mt-3 truncate font-semibold" title={vak?.naam}>{vak?.naam}</p>
-                    <p className="truncate text-xs text-muted" title={naam(lk)}>{l.leerkracht_id === ik.id ? 'Jij' : naam(lk)}</p>
+                    <p className="truncate text-xs text-muted" title={lkNamen(lks)}>{lk}</p>
                     <p className={cn('mt-3 truncate text-xs', volgend ? 'font-medium' : 'text-muted')}>{volgend ? `${volgend.type === 'toets' ? 'Toets' : 'Volgende'}: ${dagLabel(volgend.datum, true).toLowerCase()}` : 'Niets gepland'}</p>
                   </Link>
                 )
@@ -65,8 +66,8 @@ export function VakDetail() {
   const lg = basis.lesgroep.get(id)
   const vak = basis.vakVan(id)
   const klas = basis.klas.get(lg?.klas_id ?? '')
-  const lk = basis.profiel.get(lg?.leerkracht_id ?? '')
-  const mag = beheert && (rol === 'admin' || lg?.leerkracht_id === ik.id)
+  const lk = lkNamen(basis.lkVanLesgroep(id))
+  const mag = beheert && (rol === 'admin' || (!!lg && basis.geeftLes(lg.id, ik.id)))
   const [tab, setTab] = useState<'materiaal' | 'planning' | 'punten'>('materiaal')
   const materialen = useMaterialen(id)
   const items = useItems(plusDagen(vandaag(), -14), plusDagen(vandaag(), 120), lg ? [id] : [])
@@ -120,7 +121,7 @@ export function VakDetail() {
         <VakBlok vak={vak} groot />
         <div className="min-w-0 flex-1">
           <h1 className="text-[26px] leading-tight font-semibold tracking-tight break-words md:text-[30px]">{vak?.naam}</h1>
-          <p className="text-muted">{klas?.naam} · {naam(lk)}</p>
+          <p className="text-muted break-words">{klas?.naam} · {lk}</p>
         </div>
         {mag && (
           <div className="flex gap-2">

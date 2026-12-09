@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
-import { useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
-import { lessenOpDag } from '../lib/rooster'
+import { lkNaam, useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
+import { lessenOpDag, namenVan } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { LesStatus, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
@@ -21,8 +21,8 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
   const wijz = useWijzigingen(dag, dag)
   const nu = dag === vandaag() ? huidigLesuur() : null
   const wd = ISO_WEEKDAG(dag)
-  const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined)
-  const pNaam = (id: string) => naam(basis.profiel.get(id))
+  const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
+  const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
   if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
   return (
     <ol className="space-y-1">
@@ -42,7 +42,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
             <VakBlok vak={vak} />
             <div className="min-w-0 flex-1">
               <p className={cn('truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
-              <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : pNaam(l.leerkracht_id ?? '')} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
+              <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
             </div>
             <div className="flex shrink-0 gap-1">
               <LesStatus les={l} />
@@ -159,8 +159,8 @@ export function Vandaag() {
   const voorMorgen = komend.filter((i) => i.datum <= morgen && i.datum >= vandaag() && (i.type === 'taak' || i.type === 'meebrengen')).length
   const volgendeToets = komend.find((i) => i.type === 'toets')
   const wijz = useWijzigingen(vandaag(), morgen)
-  const wijzigingen = lessenOpDag(vandaag(), lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined)
-    .concat(lessenOpDag(morgen, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined))
+  const wijzigingen = lessenOpDag(vandaag(), lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
+    .concat(lessenOpDag(morgen, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined))
     .filter((l) => l.status !== 'normaal').length
   const kort: { label: string; waarde: string; naar: string; dringend?: boolean }[] = rol === 'admin' ? [] : doel ? [
     { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Niets', naar: '/taken', dringend: voorMorgen > 0 },

@@ -12,7 +12,9 @@ export interface Profiel {
 }
 export interface Klas { id: string; naam: string; richting: string | null }
 export interface Vak { id: string; naam: string; kort: string; kleur: string }
-export interface Lesgroep { id: string; vak_id: string; klas_id: string; leerkracht_id: string | null }
+export interface Lesgroep { id: string; vak_id: string; klas_id: string }
+/** Leerkracht met of zonder account (profiel_id = gekoppeld account). */
+export interface Leerkracht { id: string; voornaam: string; achternaam: string; profiel_id: string | null }
 export interface RoosterSlot { id: string; lesgroep_id: string; weekdag: number; lesuur: number; lokaal: string | null }
 export interface Lesuur { nummer: number; begin: string; einde: string }
 export type WijzigingSoort = 'vervalt' | 'wijziging' | 'extra'

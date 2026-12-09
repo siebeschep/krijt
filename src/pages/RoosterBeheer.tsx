@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarClock, Plus, Trash2 } from 'lucide-react'
-import { useMij, useWijzigingen } from '../lib/data'
-import { lessenOpDag, type Les } from '../lib/rooster'
+import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
+import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
 import { cn, dagLabel, DAGEN, ISO_WEEKDAG, LESUREN, naam, pauzeVoor, plusDagen, UREN, vandaag } from '../lib/utils'
-import { LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { LeerkrachtKiezer, LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 type Deel = 'week' | 'dag' | 'uren'
+
+const kortNamen = (l: { voornaam: string; achternaam: string }[]) => (l.length ? (l[0].achternaam || l[0].voornaam) + (l.length > 1 ? ` +${l.length - 1}` : '') : '–')
 
 export function RoosterBeheer() {
   const { basis } = useMij()
@@ -45,6 +47,8 @@ function Weekrooster({ klasId }: { klasId: string }) {
   const [lg, setLg] = useState('')
   const [lokaal, setLokaal] = useState('')
   const [bezig, setBezig] = useState(false)
+  const [eigenLk, setEigenLk] = useState(false)
+  const [gekozen, setGekozen] = useState<string[]>([])
 
   const groepen = basis.lesgroepen.filter((l) => l.klas_id === klasId)
     .sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
@@ -58,9 +62,13 @@ function Weekrooster({ klasId }: { klasId: string }) {
     setCel({ wd, u })
     setLg(s?.lesgroep_id ?? '')
     setLokaal(s?.lokaal ?? '')
+    const eigen = s ? basis.slotLk.get(s.id) ?? [] : []
+    setEigenLk(eigen.length > 0)
+    setGekozen(eigen.length ? eigen : s ? basis.lkVanLesgroep(s.lesgroep_id).map((k) => k.id) : [])
   }
   const kiesLg = (id: string) => {
     setLg(id)
+    if (!eigenLk) setGekozen(basis.lkVanLesgroep(id).map((k) => k.id))
     // Stel het lokaal voor dat dit vak meestal gebruikt
     const vaak = basis.rooster.filter((s) => s.lesgroep_id === id && s.lokaal).map((s) => s.lokaal!)
     if (vaak.length && !lokaal) setLokaal(vaak.sort((a, b) => vaak.filter((x) => x === b).length - vaak.filter((x) => x === a).length)[0])
@@ -69,27 +77,38 @@ function Weekrooster({ klasId }: { klasId: string }) {
   const waarschuwingen = useMemo(() => {
     if (!cel || !lg) return []
     const w: string[] = []
-    const lk = basis.lesgroep.get(lg)?.leerkracht_id
+    const lks = eigenLk ? gekozen : basis.lkVanLesgroep(lg).map((k) => k.id)
     for (const s of basis.rooster) {
       if (s.weekdag !== cel.wd || s.lesuur !== cel.u || ids.has(s.lesgroep_id)) continue
       const andere = basis.lesgroep.get(s.lesgroep_id)
       const k = basis.klas.get(andere?.klas_id ?? '')?.naam
-      if (lk && andere?.leerkracht_id === lk) w.push(`${naam(basis.profiel.get(lk))} geeft dan al ${basis.vakVan(s.lesgroep_id)?.naam} in ${k}.`)
+      for (const b of basis.lkVanSlot(s).filter((x) => lks.includes(x.id))) w.push(`${lkNaam(b)} geeft dan al ${basis.vakVan(s.lesgroep_id)?.naam} in ${k}.`)
       if (lokaal.trim() && s.lokaal?.toLowerCase() === lokaal.trim().toLowerCase()) w.push(`Lokaal ${s.lokaal} is dan al bezet door ${k}.`)
     }
     return w
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cel, lg, lokaal, basis])
+  }, [cel, lg, lokaal, basis, eigenLk, gekozen])
 
   const bewaar = async () => {
     if (!cel) return
     setBezig(true)
     try {
-      const bestaand = op(cel.wd, cel.u).map((s) => s.id)
-      if (bestaand.length) check(await supabase.from('rooster').delete().in('id', bestaand))
-      if (lg) check(await supabase.from('rooster').insert({ lesgroep_id: lg, weekdag: cel.wd, lesuur: cel.u, lokaal: lokaal.trim() || null }))
+      const bestaand = op(cel.wd, cel.u)
+      if (!lg) {
+        if (bestaand.length) check(await supabase.from('rooster').delete().in('id', bestaand.map((s) => s.id)))
+      } else {
+        let id = bestaand[0]?.id
+        if (id) {
+          check(await supabase.from('rooster').update({ lesgroep_id: lg, lokaal: lokaal.trim() || null }).eq('id', id))
+          if (bestaand.length > 1) check(await supabase.from('rooster').delete().in('id', bestaand.slice(1).map((s) => s.id)))
+        } else {
+          id = (check(await supabase.from('rooster').insert({ lesgroep_id: lg, weekdag: cel.wd, lesuur: cel.u, lokaal: lokaal.trim() || null }).select('id').single()) as { id: string }).id
+        }
+        check(await supabase.from('rooster_leerkrachten').delete().eq('rooster_id', id))
+        if (eigenLk && gekozen.length) check(await supabase.from('rooster_leerkrachten').insert(gekozen.map((k) => ({ rooster_id: id, leerkracht_id: k }))))
+      }
       await qc.invalidateQueries({ queryKey: ['basis'] })
-      meld(lg ? 'Les opgeslagen' : 'Les verwijderd uit het rooster')
+      meld(lg ? `Les opgeslagen${eigenLk ? ` met ${gekozen.length === 1 ? '1 leerkracht' : `${gekozen.length} leerkrachten`} voor dit uur` : ''}` : 'Les verwijderd uit het rooster')
       setCel(null)
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
@@ -102,12 +121,12 @@ function Weekrooster({ klasId }: { klasId: string }) {
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <div className="min-w-[640px]">
           <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line">
-            <div />
+            <div className="sticky left-0 z-10 bg-surface" />
             {[1, 2, 3, 4, 5].map((wd) => <div key={wd} className="border-l border-line px-2.5 py-2 text-sm font-semibold capitalize">{DAGEN[wd]}</div>)}
           </div>
           {uren.map((u) => (
             <div key={u} className={cn('grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
-              <div className="px-2 py-2 text-right num"><p className="text-[13px] font-semibold">{LESUREN[u][0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
+              <div className="sticky left-0 z-10 bg-surface px-2 py-2 text-right num"><p className="text-[13px] font-semibold">{LESUREN[u][0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
               {[1, 2, 3, 4, 5].map((wd) => {
                 const s = op(wd, u)[0]
                 const vak = s ? basis.vakVan(s.lesgroep_id) : undefined
@@ -117,7 +136,7 @@ function Weekrooster({ klasId }: { klasId: string }) {
                     {s ? (
                       <div className="h-full rounded-lg px-2 py-1" style={{ background: `color-mix(in srgb, ${vak?.kleur} 12%, transparent)` }}>
                         <p className="truncate text-[13px] font-semibold" style={{ color: vak?.kleur }}>{vak?.naam}</p>
-                        <p className="truncate text-[11px] text-muted">{s.lokaal ?? 'geen lokaal'} · {basis.profiel.get(basis.lesgroep.get(s.lesgroep_id)?.leerkracht_id ?? '')?.achternaam ?? '–'}</p>
+                        <p className="truncate text-[11px] text-muted" title={lkNamen(basis.lkVanSlot(s))}>{s.lokaal ?? 'geen lokaal'} · {basis.slotLk.get(s.id)?.length ? '* ' : ''}{kortNamen(basis.lkVanSlot(s))}</p>
                       </div>
                     ) : <span className="flex h-full items-center justify-center text-muted opacity-0 group-hover:opacity-100"><Plus className="size-4" /></span>}
                   </button>
@@ -138,6 +157,7 @@ function Weekrooster({ klasId }: { klasId: string }) {
           ))}
         </ul>
         <p className="mt-3 border-t border-line pt-2 text-sm font-medium num">Totaal: {slots.length} lesuren</p>
+        <p className="mt-1 text-xs text-muted">* = andere leerkrachten dan bij het vak</p>
       </Kaart>
 
       <Venster open={!!cel} sluit={() => setCel(null)} titel={cel ? `${DAGEN[cel.wd][0].toUpperCase()}${DAGEN[cel.wd].slice(1)}, ${cel.u}e lesuur` : ''}
@@ -147,10 +167,24 @@ function Weekrooster({ klasId }: { klasId: string }) {
           <Veld label="Vak">
             <Keuze value={lg} onChange={(e) => kiesLg(e.target.value)}>
               <option value="">Geen les</option>
-              {groepen.map((g) => <option key={g.id} value={g.id}>{basis.vak.get(g.vak_id)?.naam} · {naam(basis.profiel.get(g.leerkracht_id ?? ''))}</option>)}
+              {groepen.map((g) => <option key={g.id} value={g.id}>{basis.vak.get(g.vak_id)?.naam} · {lkNamen(basis.lkVanLesgroep(g.id))}</option>)}
             </Keuze>
           </Veld>
           {lg && <Veld label="Lokaal"><Invoer value={lokaal} onChange={(e) => setLokaal(e.target.value)} placeholder="Bv. A12" /></Veld>}
+          {lg && (
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">Leerkrachten voor dit uur</legend>
+              <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                <input type="radio" name="lk-modus" checked={!eigenLk} onChange={() => { setEigenLk(false); setGekozen(basis.lkVanLesgroep(lg).map((k) => k.id)) }} className="size-5 accent-[var(--bord)]" />
+                <span>Zoals bij het vak: <b className="font-semibold">{lkNamen(basis.lkVanLesgroep(lg))}</b></span>
+              </label>
+              <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                <input type="radio" name="lk-modus" checked={eigenLk} onChange={() => setEigenLk(true)} className="size-5 accent-[var(--bord)]" />
+                <span>Andere of extra leerkrachten voor enkel dit uur</span>
+              </label>
+              {eigenLk && <div className="mt-2"><LeerkrachtKiezer gekozen={gekozen} zet={setGekozen} label="Leerkracht voor dit uur toevoegen" /></div>}
+            </fieldset>
+          )}
           {waarschuwingen.map((w) => <p key={w} className="flex gap-2 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</p>)}
         </div>
       </Venster>
@@ -171,7 +205,7 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
   const lessen = lessenOpDag(dag, ids, basis, wijz.data ?? [])
   const weekend = ISO_WEEKDAG(dag) > 5
   const vrijeUren = UREN().filter((u) => !lessen.some((l) => l.lesuur === u))
-  const pNaam = (id: string) => naam(basis.profiel.get(id))
+  const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
 
   const [wisW, setWisW] = useState<{ id: string; tekst: string } | null>(null)
   const wis = async (id: string) => {
@@ -196,7 +230,7 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
                       <VakBlok vak={vak} />
                       <span className="min-w-0 flex-1">
                         <span className={cn('block truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}</span>
-                        <span className="block truncate text-xs text-muted">{l.lesuur}e uur · {l.lokaal ?? '–'} · {pNaam(l.leerkracht_id ?? '')}{extra ? ` · ${extra}` : ''}</span>
+                        <span className="block truncate text-xs text-muted">{l.lesuur}e uur · {l.lokaal ?? '–'} · {namenVan(l)}{extra ? ` · ${extra}` : ''}</span>
                       </span>
                       <LesStatus les={l} />
                     </button>

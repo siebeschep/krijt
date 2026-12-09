@@ -169,7 +169,7 @@ function PuntenIngeven() {
   const meld = useMeld()
   const mijn = useMemo(() => lesgroepIds
     .map((id) => basis.lesgroep.get(id)!)
-    .filter((l) => l && (rol === 'admin' || l.leerkracht_id === ik.id))
+    .filter((l) => l && (rol === 'admin' || basis.geeftLes(l.id, ik.id)))
     .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')), [lesgroepIds, basis, rol, ik.id])
   const [lgId, setLgId] = useState(() => {
     try { const s = localStorage.getItem('krijt-lesgroep'); if (s && mijn.some((m) => m.id === s)) return s } catch { /* */ }

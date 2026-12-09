@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Trash2 } from 'lucide-react'
-import { useMij } from '../lib/data'
+import { lkNaam, lkNamen, useMij } from '../lib/data'
 import type { Les } from '../lib/rooster'
 import { STATUS_LABEL } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
@@ -51,7 +51,7 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
 
   const groepen = useMemo(() => basis.lesgroepen.filter((l) => l.klas_id === klasId)
     .sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')), [basis, klasId])
-  const leerkrachten = basis.profielen.filter((p) => p.rol === 'leerkracht' || p.rol === 'admin')
+  const leerkrachten = basis.leerkrachten
   const uur = les?.lesuur ?? lesuur ?? 1
 
   useEffect(() => {
@@ -72,29 +72,32 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
     queryKey: ['ouders-van-klas', klasId], enabled: open,
     queryFn: async () => [...new Set(((await supabase.from('ouder_kind').select('ouder_id,kind_id').in('kind_id', leerlingIds)).data ?? []).map((r) => r.ouder_id as string))],
   })
-  const lkNaam = naam(basis.profiel.get(basis.lesgroep.get(lesgroep)?.leerkracht_id ?? ''))
+  const vasteLk = les?.slot ? basis.lkVanSlot(les.slot) : basis.lkVanLesgroep(lesgroep)
+  const vervangerLk = vervanger ? basis.leerkracht.get(vervanger) : undefined
+  const lkMetAccount = [...vasteLk, ...(vervangerLk ? [vervangerLk] : [])].filter((k) => k.profiel_id)
   const ontvangersTekst = [
     `${leerlingIds.length} ${leerlingIds.length === 1 ? 'leerling' : 'leerlingen'}`,
     `${ouders.data?.length ?? 0} ${ouders.data?.length === 1 ? 'ouder' : 'ouders'}`,
-    lkNaam !== 'Onbekend' ? lkNaam : '',
-    vervanger ? `${naam(basis.profiel.get(vervanger))} (vervanger)` : '',
+    ...lkMetAccount.map((k) => lkNaam(k) + (k.id === vervanger ? ' (vervanger)' : '')),
   ].filter(Boolean)
-  const statusTekst = modus === 'normaal' ? (les?.wijziging ? 'gaat weer gewoon door' : 'gaat gewoon door (geen wijziging)') : modus === 'vervalt' ? 'valt weg' : modus === 'extra' ? 'extra les' : [lokaal.trim() && `lokaal ${lokaal.trim()}`, vervanger && `vervanger ${naam(basis.profiel.get(vervanger))}`].filter(Boolean).join(', ') || 'gewijzigd'
+  const statusTekst = modus === 'normaal' ? (les?.wijziging ? 'gaat weer gewoon door' : 'gaat gewoon door (geen wijziging)') : modus === 'vervalt' ? 'valt weg' : modus === 'extra' ? 'extra les' : [lokaal.trim() && `lokaal ${lokaal.trim()}`, vervanger && `vervanger ${lkNaam(basis.leerkracht.get(vervanger))}`].filter(Boolean).join(', ') || 'gewijzigd'
   const wanneer = `${fmt(datum, 'EEEE d MMMM')}, ${uur}e lesuur (${LESUREN[uur]?.[0] ?? ''})`
 
   // Conflict: vervanger of extra les botst met een andere les van die leerkracht
   const conflict = useMemo(() => {
-    const lk = vervanger || (isExtra ? basis.lesgroep.get(lesgroep)?.leerkracht_id : '')
-    if (!lk) return ''
+    const te = vervanger ? [vervanger] : isExtra ? basis.lkVanLesgroep(lesgroep).map((k) => k.id) : []
+    if (!te.length) return ''
     const wd = new Date(datum + 'T00:00').getDay() || 7
-    const bots = basis.rooster.find((s) => s.weekdag === wd && s.lesuur === uur && basis.lesgroep.get(s.lesgroep_id)?.leerkracht_id === lk && s.lesgroep_id !== lesgroep)
-    if (!bots) return ''
-    return `${naam(basis.profiel.get(lk))} geeft dan al ${basis.vakVan(bots.lesgroep_id)?.naam ?? 'les'} in ${basis.klas.get(basis.lesgroep.get(bots.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}.`
+    for (const s of basis.rooster) {
+      if (s.weekdag !== wd || s.lesuur !== uur || s.lesgroep_id === lesgroep) continue
+      const bezet = basis.lkVanSlot(s).find((k) => te.includes(k.id))
+      if (bezet) return `${lkNaam(bezet)} geeft dan al ${basis.vakVan(s.lesgroep_id)?.naam ?? 'les'} in ${basis.klas.get(basis.lesgroep.get(s.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}.`
+    }
+    return ''
   }, [vervanger, isExtra, lesgroep, basis, datum, uur])
 
   const stuurBericht = async (tekst: string) => {
-    const lk = basis.lesgroep.get(lesgroep)?.leerkracht_id
-    const aan = [...new Set([...leerlingIds, ...(ouders.data ?? []), ...(lk ? [lk] : []), ...(vervanger ? [vervanger] : [])])]
+    const aan = [...new Set([...leerlingIds, ...(ouders.data ?? []), ...lkMetAccount.map((k) => k.profiel_id!)])]
     if (!aan.length) return
     await supabase.rpc('stuur_bericht', { p_ontvangers: aan, p_onderwerp: `Lessenrooster ${klas?.naam}: ${vak?.naam} ${fmt(datum, 'EEE d/M')}`, p_inhoud: tekst })
   }
@@ -120,7 +123,7 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
           ? `${vak?.naam} op ${wanneer} valt weg.`
           : modus === 'extra'
             ? `Extra les ${vak?.naam} op ${wanneer}${rij.lokaal ? ` in lokaal ${rij.lokaal}` : ''}.`
-            : `${vak?.naam} op ${wanneer} gaat door${rij.lokaal ? ` in lokaal ${rij.lokaal}` : ''}${rij.vervanger_id ? ` met ${naam(basis.profiel.get(rij.vervanger_id))} als vervanger` : ''}.`
+            : `${vak?.naam} op ${wanneer} gaat door${rij.lokaal ? ` in lokaal ${rij.lokaal}` : ''}${rij.vervanger_id ? ` met ${lkNaam(basis.leerkracht.get(rij.vervanger_id))} als vervanger` : ''}.`
         if (rij.opmerking) tekst += `\n\n${rij.opmerking}`
       }
       if (bericht && (modus !== 'normaal' || les?.wijziging)) await stuurBericht(tekst + '\n\nDe directie')
@@ -157,7 +160,7 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
         <div className="rounded-xl bg-surface-2 p-3">
           <p className="font-semibold">{isExtra && !les ? klas?.naam : `${vak?.naam} · ${klas?.naam}`}</p>
           <p className="text-sm text-muted first-letter:uppercase">{wanneer}</p>
-          {les?.slot && <p className="text-sm text-muted">Normaal: lokaal {les.slot.lokaal ?? '–'} · {naam(basis.profiel.get(basis.lesgroep.get(les.lesgroep_id)?.leerkracht_id ?? ''))}</p>}
+          {les?.slot && <p className="text-sm text-muted">Normaal: lokaal {les.slot.lokaal ?? '–'} · {lkNamen(basis.lkVanSlot(les.slot))}</p>}
         </div>
 
         {!isExtra && (
@@ -176,8 +179,8 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
             <Veld label="Lokaal"><Invoer value={lokaal} onChange={(e) => setLokaal(e.target.value)} placeholder={les?.slot?.lokaal ?? 'Bv. A12'} /></Veld>
             <Veld label={modus === 'extra' ? 'Andere leerkracht' : 'Vervanger'}>
               <Keuze value={vervanger} onChange={(e) => setVervanger(e.target.value)}>
-                <option value="">{modus === 'extra' ? 'Vaste leerkracht' : 'Geen vervanger'}</option>
-                {leerkrachten.map((p) => <option key={p.id} value={p.id}>{naam(p)}</option>)}
+                <option value="">{modus === 'extra' ? 'Leerkracht(en) van het vak' : 'Geen vervanger'}</option>
+                {leerkrachten.map((k) => <option key={k.id} value={k.id}>{lkNaam(k)}{k.profiel_id ? '' : ' (geen account)'}</option>)}
               </Keuze>
             </Veld>
           </div>
@@ -198,5 +201,34 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
         </div>
       </div>
     </Venster>
+  )
+}
+
+/** Kies één of meer leerkrachten (met of zonder account). */
+export function LeerkrachtKiezer({ gekozen, zet, label }: { gekozen: string[]; zet: (ids: string[]) => void; label: string }) {
+  const { basis } = useMij()
+  const over = basis.leerkrachten.filter((k) => !gekozen.includes(k.id))
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1.5" aria-live="polite">
+        {gekozen.map((id) => {
+          const k = basis.leerkracht.get(id)
+          return (
+            <span key={id} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-surface-2 pr-1 pl-2.5 text-sm">
+              {lkNaam(k)}{k && !k.profiel_id && <span className="text-xs text-muted">· geen account</span>}
+              <button type="button" onClick={() => zet(gekozen.filter((x) => x !== id))} className="flex size-8 items-center justify-center rounded-md text-muted hover:text-ink" aria-label={`${lkNaam(k)} weghalen`}>×</button>
+            </span>
+          )
+        })}
+        {!gekozen.length && <span className="py-1.5 text-sm text-muted">Nog geen leerkracht gekozen.</span>}
+      </div>
+      {over.length > 0 && (
+        <select value="" onChange={(e) => e.target.value && zet([...gekozen, e.target.value])} aria-label={label}
+          className="mt-2 h-11 w-full rounded-xl border border-veld bg-surface px-3 text-ink">
+          <option value="">+ Leerkracht toevoegen…</option>
+          {over.map((k) => <option key={k.id} value={k.id}>{lkNaam(k)}{k.profiel_id ? '' : ' (geen account)'}</option>)}
+        </select>
+      )}
+    </div>
   )
 }

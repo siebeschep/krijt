@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Clock, Trash2 } from 'lucide-react'
 import { addDays } from 'date-fns'
-import { useMij, useZetKlaar } from '../lib/data'
+import { lkNamen, useMij, useZetKlaar } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { AgendaItem, ItemType } from '../lib/types'
 import { cn, dagLabel, datum, iso, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
@@ -54,8 +54,8 @@ export function ItemDetail({ item, sluit, klaar, bewerk }: { item: AgendaItem | 
   if (!item) return null
   const vak = basis.vakVan(item.lesgroep_id)
   const lg = basis.lesgroep.get(item.lesgroep_id)
-  const lk = basis.profiel.get(lg?.leerkracht_id ?? '')
-  const magBewerken = beheert && (rol === 'admin' || lg?.leerkracht_id === ik.id)
+  const lk = lkNamen(basis.lkVanLesgroep(item.lesgroep_id))
+  const magBewerken = beheert && (rol === 'admin' || (!!lg && basis.geeftLes(lg.id, ik.id)))
   return (
     <Venster open sluit={sluit} titel={TYPE_META[item.type].label}
       voet={
@@ -73,7 +73,7 @@ export function ItemDetail({ item, sluit, klaar, bewerk }: { item: AgendaItem | 
         <VakBlok vak={vak} groot />
         <div className="min-w-0">
           <h3 className="text-lg leading-snug font-semibold">{item.titel}</h3>
-          <p className="text-sm text-muted">{vak?.naam} · {naam(lk)}</p>
+          <p className="text-sm text-muted">{vak?.naam} · {lk}</p>
         </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -119,7 +119,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
   const mijn = useMemo(
     () => lesgroepIds
       .map((id) => basis.lesgroep.get(id)!)
-      .filter((l) => l && (rol === 'admin' || l.leerkracht_id === ik.id))
+      .filter((l) => l && (rol === 'admin' || basis.geeftLes(l.id, ik.id)))
       .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')),
     [lesgroepIds, basis, rol, ik.id],
   )

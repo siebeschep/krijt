@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
 import { CalendarPlus, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react'
-import { useItems, useMij, useStatus, useWijzigingen } from '../lib/data'
-import { lessenOpDag, type Les } from '../lib/rooster'
+import { lkNaam, useItems, useMij, useStatus, useWijzigingen } from '../lib/data'
+import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeVoor, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
@@ -50,7 +50,7 @@ export function Agenda() {
     const m = new Map<string, Les[]>()
     for (let k = 0; k < 5; k++) {
       const d = iso(addDays(datum(maandag), k))
-      m.set(d, lessenOpDag(d, groepen, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined))
+      m.set(d, lessenOpDag(d, groepen, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined))
     }
     return m
   }, [maandag, groepen, basis, wijz.data, rol, ik.id])
@@ -69,12 +69,12 @@ export function Agenda() {
   const klikLes = (d: string, l?: Les, u?: number) => {
     if (rol === 'admin') return setWijzig({ datum: d, les: l, lesuur: u })
     if (rol === 'leerkracht') {
-      if (l && basis.lesgroep.get(l.lesgroep_id)?.leerkracht_id !== ik.id) return
+      if (l && !basis.geeftLes(l.lesgroep_id, ik.id) && !l.leerkrachten.some((k) => k.profiel_id === ik.id)) return
       setForm({ datum: d, lesgroep: l?.lesgroep_id, lesuur: l?.lesuur ?? u })
     }
   }
   const klaar = status.data
-  const pNaam = (id: string) => naam(basis.profiel.get(id))
+  const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
 
   const lesInhoud = (l: Les, d: string) => {
     const lg = basis.lesgroep.get(l.lesgroep_id)
@@ -87,7 +87,7 @@ export function Agenda() {
           <span className={cn('truncate text-[13px] font-semibold', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}</span>
         </div>
         <p className="truncate text-[11px] text-muted" title={uitleg}>
-          {rol === 'leerkracht' ? basis.klas.get(lg?.klas_id ?? '')?.naam : pNaam(l.leerkracht_id ?? '')} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>
+          {rol === 'leerkracht' ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>
         </p>
         {l.status !== 'normaal' && (
           <div className="mt-1 flex min-w-0 items-center gap-1"><LesStatus les={l} klein />{uitleg && <span className="truncate text-[10px] text-muted" title={uitleg}>{uitleg}</span>}</div>

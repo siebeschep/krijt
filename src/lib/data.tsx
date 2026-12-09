@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { check, supabase } from './supabase'
 import { zetLesuren } from './utils'
 import type {
-  AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
+  AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
   Roosterwijziging, Studiesessie, Vak,
 } from './types'
 
@@ -39,7 +39,22 @@ export interface Basis {
   profiel: Map<string, Profiel>
   /** vak van een lesgroep */
   vakVan: (lesgroepId: string) => Vak | undefined
+  leerkrachten: Leerkracht[]
+  leerkracht: Map<string, Leerkracht>
+  /** leerkracht-ids per lesgroep (geldt voor alle uren van dat vak) */
+  lesgroepLk: Map<string, string[]>
+  /** afwijkende leerkracht-ids per lesuur van het weekrooster */
+  slotLk: Map<string, string[]>
+  lkVanLesgroep: (lesgroepId: string) => Leerkracht[]
+  /** leerkrachten van één lesuur: afwijkend als ingesteld, anders die van het vak */
+  lkVanSlot: (slot: RoosterSlot) => Leerkracht[]
+  /** geeft dit account les in deze lesgroep (per vak of voor minstens één lesuur)? */
+  geeftLes: (lesgroepId: string, profielId: string) => boolean
+  mijnLk: (profielId: string) => Leerkracht | undefined
 }
+
+export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
+export const lkNamen = (l: Leerkracht[], leeg = 'Geen leerkracht') => (l.length ? l.map(lkNaam).join(', ') : leeg)
 
 export function useBasis(enabled = true) {
   return useQuery({
@@ -47,14 +62,24 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
         supabase.from('rooster').select('*'),
         supabase.from('profielen').select('id,voornaam,achternaam,rol,klas_id,kleur,studie_voorkeur').order('achternaam').order('voornaam'),
         supabase.from('lesuren').select('*').order('nummer'),
+        supabase.from('leerkrachten').select('id,voornaam,achternaam,profiel_id').order('achternaam').order('voornaam'),
+        supabase.from('lesgroep_leerkrachten').select('lesgroep_id,leerkracht_id'),
+        supabase.from('rooster_leerkrachten').select('rooster_id,leerkracht_id'),
       ])
+      const leerkrachten = (lk.error ? [] : lk.data) as Leerkracht[]
+      const leerkracht = new Map(leerkrachten.map((x) => [x.id, x]))
+      const lesgroepLk = new Map<string, string[]>()
+      for (const x of (lglk.error ? [] : lglk.data) as { lesgroep_id: string; leerkracht_id: string }[]) lesgroepLk.set(x.lesgroep_id, [...(lesgroepLk.get(x.lesgroep_id) ?? []), x.leerkracht_id])
+      const slotLk = new Map<string, string[]>()
+      for (const x of (rlk.error ? [] : rlk.data) as { rooster_id: string; leerkracht_id: string }[]) slotLk.set(x.rooster_id, [...(slotLk.get(x.rooster_id) ?? []), x.leerkracht_id])
+      const naarLk = (ids: string[] = []) => ids.map((i) => leerkracht.get(i)).filter(Boolean).sort((a, b) => lkNaam(a).localeCompare(lkNaam(b))) as Leerkracht[]
       const lesuren = ((u.error ? [] : u.data) as Lesuur[]).map((x) => ({ ...x, begin: x.begin.slice(0, 5), einde: x.einde.slice(0, 5) }))
       zetLesuren(lesuren)
       const klassen = check(k) as Klas[]
@@ -69,6 +94,16 @@ export function useBasis(enabled = true) {
         klas: new Map(klassen.map((x) => [x.id, x])),
         profiel: new Map(profielen.map((x) => [x.id, x])),
         vakVan: (id) => vak.get(lesgroep.get(id)?.vak_id ?? ''),
+        leerkrachten, leerkracht, lesgroepLk, slotLk,
+        lkVanLesgroep: (id) => naarLk(lesgroepLk.get(id)),
+        lkVanSlot: (s) => naarLk(slotLk.get(s.id)?.length ? slotLk.get(s.id) : lesgroepLk.get(s.lesgroep_id)),
+        geeftLes: (lg, pid) => {
+          const mijn = leerkrachten.find((x) => x.profiel_id === pid)
+          if (!mijn) return false
+          if (lesgroepLk.get(lg)?.includes(mijn.id)) return true
+          return rooster.some((s) => s.lesgroep_id === lg && slotLk.get(s.id)?.includes(mijn.id))
+        },
+        mijnLk: (pid) => leerkrachten.find((x) => x.profiel_id === pid),
       }
     },
   })
@@ -130,7 +165,7 @@ export function MijProvider({ uid, children, laden, geenProfiel }: {
     if (ik.rol === 'ouder') doel = kinderen.find((k) => k.id === kindId) ?? kinderen[0] ?? null
     let lesgroepIds: string[] = []
     if (doel) lesgroepIds = b.lesgroepen.filter((l) => l.klas_id === doel!.klas_id).map((l) => l.id)
-    else if (ik.rol === 'leerkracht') lesgroepIds = b.lesgroepen.filter((l) => l.leerkracht_id === ik.id).map((l) => l.id)
+    else if (ik.rol === 'leerkracht') lesgroepIds = b.lesgroepen.filter((l) => b.geeftLes(l.id, ik.id)).map((l) => l.id)
     else if (ik.rol === 'admin') lesgroepIds = b.lesgroepen.map((l) => l.id)
     return {
       ik, rol: ik.rol, basis: b, doel, kinderen, lesgroepIds,
