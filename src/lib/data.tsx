@@ -2,9 +2,10 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { check, supabase } from './supabase'
+import { zetLesuren } from './utils'
 import type {
-  AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Lesgroep, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Studiesessie, Vak,
+  AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
+  Roosterwijziging, Studiesessie, Vak,
 } from './types'
 
 /* ───────── Sessie ───────── */
@@ -30,6 +31,7 @@ export interface Basis {
   vakken: Vak[]
   lesgroepen: Lesgroep[]
   rooster: RoosterSlot[]
+  lesuren: Lesuur[]
   profielen: Profiel[]
   klas: Map<string, Klas>
   vak: Map<string, Vak>
@@ -45,13 +47,16 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p] = await Promise.all([
+      const [k, v, l, r, p, u] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
         supabase.from('rooster').select('*'),
         supabase.from('profielen').select('id,voornaam,achternaam,rol,klas_id,kleur,studie_voorkeur').order('achternaam').order('voornaam'),
+        supabase.from('lesuren').select('*').order('nummer'),
       ])
+      const lesuren = ((u.error ? [] : u.data) as Lesuur[]).map((x) => ({ ...x, begin: x.begin.slice(0, 5), einde: x.einde.slice(0, 5) }))
+      zetLesuren(lesuren)
       const klassen = check(k) as Klas[]
       const vakken = check(v) as Vak[]
       const lesgroepen = check(l) as Lesgroep[]
@@ -60,7 +65,7 @@ export function useBasis(enabled = true) {
       const vak = new Map(vakken.map((x) => [x.id, x]))
       const lesgroep = new Map(lesgroepen.map((x) => [x.id, x]))
       return {
-        klassen, vakken, lesgroepen, rooster, profielen, vak, lesgroep,
+        klassen, vakken, lesgroepen, rooster, lesuren, profielen, vak, lesgroep,
         klas: new Map(klassen.map((x) => [x.id, x])),
         profiel: new Map(profielen.map((x) => [x.id, x])),
         vakVan: (id) => vak.get(lesgroep.get(id)?.vak_id ?? ''),
@@ -141,6 +146,14 @@ export function MijProvider({ uid, children, laden, geenProfiel }: {
   if (basis.isLoading || (ik?.rol === 'ouder' && kids.isLoading)) return <>{laden}</>
   if (!waarde) return <>{geenProfiel}</>
   return <MijCtx.Provider value={waarde}>{children}</MijCtx.Provider>
+}
+
+/* ───────── Roosterwijzigingen ───────── */
+export function useWijzigingen(van: string, tot: string) {
+  return useQuery({
+    queryKey: ['wijzigingen', van, tot],
+    queryFn: async () => check(await supabase.from('roosterwijzigingen').select('*').gte('datum', van).lte('datum', tot).order('datum').order('lesuur')) as Roosterwijziging[],
+  })
 }
 
 /* ───────── Agenda ───────── */

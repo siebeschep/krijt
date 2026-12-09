@@ -4,6 +4,7 @@ import type { ItemType, Profiel, Rol } from './types'
 
 export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
+/** Lesuren van de school. Wordt bij het laden overschreven met wat de directie instelde. */
 export const LESUREN: Record<number, [string, string]> = {
   1: ['08:25', '09:15'],
   2: ['09:15', '10:05'],
@@ -14,6 +15,21 @@ export const LESUREN: Record<number, [string, string]> = {
   7: ['14:45', '15:35'],
   8: ['15:35', '16:25'],
 }
+export function zetLesuren(rijen: { nummer: number; begin: string; einde: string }[]) {
+  if (!rijen.length) return
+  for (const k of Object.keys(LESUREN)) delete LESUREN[Number(k)]
+  for (const r of rijen) LESUREN[r.nummer] = [r.begin.slice(0, 5), r.einde.slice(0, 5)]
+}
+export const UREN = () => Object.keys(LESUREN).map(Number).sort((a, b) => a - b)
+/** Is er een pauze van minstens 20 minuten vóór dit lesuur? */
+export function pauzeVoor(u: number) {
+  const vorig = LESUREN[u - 1]
+  const dit = LESUREN[u]
+  if (!vorig || !dit) return false
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  return min(dit[0]) - min(vorig[1]) >= 20
+}
+
 export const DAGEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag']
 export const DAGEN_KORT = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za']
 

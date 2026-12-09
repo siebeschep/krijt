@@ -5,6 +5,7 @@ import { useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Profiel, Rol } from '../lib/types'
 import { cn, naam, relTijd, ROL_LABEL } from '../lib/utils'
+import { RoosterBeheer } from './RoosterBeheer'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 async function gebruikersApi(body: Record<string, unknown>) {
@@ -23,12 +24,13 @@ const wachtwoordVoorstel = () => {
 }
 
 export function Beheer() {
-  const [tab, setTab] = useState<'mensen' | 'klassen' | 'prikbord'>('mensen')
+  const [tab, setTab] = useState<'mensen' | 'rooster' | 'klassen' | 'prikbord'>(() => (location.hash === '#rooster' ? 'rooster' : 'mensen'))
   return (
     <>
-      <PaginaKop titel="Beheer" sub="Accounts, klassen, vakken en het prikbord van de school." />
-      <Segment<'mensen' | 'klassen' | 'prikbord'> className="mb-4" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Gebruikers' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'prikbord', label: 'Prikbord' }]} />
+      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken en het prikbord van de school." />
+      <div className="scroll-x mb-4"><Segment<'mensen' | 'rooster' | 'klassen' | 'prikbord'> waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Gebruikers' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
       {tab === 'mensen' && <Gebruikers />}
+      {tab === 'rooster' && <RoosterBeheer />}
       {tab === 'klassen' && <Klassen />}
       {tab === 'prikbord' && <PrikbordBeheer />}
     </>
@@ -251,7 +253,7 @@ function Klassen() {
           })}
         </ul>
         {!groepen.length && <p className="py-4 text-center text-sm text-muted">Nog geen vakken in deze klas.</p>}
-        <p className="mt-3 text-xs text-muted">Het lesrooster wordt ingeladen vanuit het uurroostersysteem van de school.</p>
+        <p className="mt-3 text-xs text-muted">Het lessenrooster pas je aan bij het tabblad Lessenrooster.</p>
       </Kaart>
 
       <Venster open={venster === 'klas'} sluit={() => setVenster(null)} titel="Nieuwe klas"

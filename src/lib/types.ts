@@ -14,6 +14,18 @@ export interface Klas { id: string; naam: string; richting: string | null }
 export interface Vak { id: string; naam: string; kort: string; kleur: string }
 export interface Lesgroep { id: string; vak_id: string; klas_id: string; leerkracht_id: string | null }
 export interface RoosterSlot { id: string; lesgroep_id: string; weekdag: number; lesuur: number; lokaal: string | null }
+export interface Lesuur { nummer: number; begin: string; einde: string }
+export type WijzigingSoort = 'vervalt' | 'wijziging' | 'extra'
+export interface Roosterwijziging {
+  id: string
+  datum: string
+  lesgroep_id: string
+  lesuur: number
+  soort: WijzigingSoort
+  lokaal: string | null
+  vervanger_id: string | null
+  opmerking: string | null
+}
 
 export interface AgendaItem {
   id: string

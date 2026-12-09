@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
-import { useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus } from '../lib/data'
-import type { AgendaItem, RoosterSlot } from '../lib/types'
+import { useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
+import { lessenOpDag } from '../lib/rooster'
+import type { AgendaItem } from '../lib/types'
+import { LesStatus, wijzigingTekst } from '../components/Rooster'
 import { cn, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Avatar, Kaart, Knop, Laden, Leeg, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
@@ -14,37 +16,42 @@ function schooldag() {
   return wd === 6 ? plusDagen(v, 2) : wd === 7 ? plusDagen(v, 1) : v
 }
 
-function Lessen({ slots, dag, items, toonKlas }: { slots: RoosterSlot[]; dag: string; items: AgendaItem[]; toonKlas?: boolean }) {
-  const { basis } = useMij()
+function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; dag: string; items: AgendaItem[]; toonKlas?: boolean }) {
+  const { basis, ik, rol } = useMij()
+  const wijz = useWijzigingen(dag, dag)
   const nu = dag === vandaag() ? huidigLesuur() : null
   const wd = ISO_WEEKDAG(dag)
-  const vandaagSlots = slots.filter((s) => s.weekdag === wd).sort((a, b) => a.lesuur - b.lesuur)
-  if (!vandaagSlots.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
+  const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined)
+  const pNaam = (id: string) => naam(basis.profiel.get(id))
+  if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
   return (
     <ol className="space-y-1">
-      {vandaagSlots.map((s) => {
-        const lg = basis.lesgroep.get(s.lesgroep_id)
+      {lessen.map((l) => {
+        const lg = basis.lesgroep.get(l.lesgroep_id)
         const vak = basis.vak.get(lg?.vak_id ?? '')
-        const lk = basis.profiel.get(lg?.leerkracht_id ?? '')
-        const extra = items.filter((i) => i.lesgroep_id === s.lesgroep_id && i.datum === dag)
-        const actief = nu === s.lesuur
+        const extra = items.filter((i) => i.lesgroep_id === l.lesgroep_id && i.datum === dag)
+        const actief = nu === l.lesuur && l.status !== 'vervalt'
+        const uitleg = wijzigingTekst(l, pNaam)
         return (
-          <li key={s.id} className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : 'odd:bg-surface-2/50')}>
+          <li key={l.sleutel} className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : 'odd:bg-surface-2/50')}>
             {actief && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-krijt" />}
             <div className="w-12 shrink-0 text-right num">
-              <div className="text-sm font-semibold">{LESUREN[s.lesuur]?.[0]}</div>
-              <div className="text-[11px] text-muted">{s.lesuur}e uur</div>
+              <div className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</div>
+              <div className="text-[11px] text-muted">{l.lesuur}e uur</div>
             </div>
             <VakBlok vak={vak} />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
-              <p className="truncate text-xs text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : naam(lk)} · {s.lokaal}</p>
+              <p className={cn('truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
+              <p className="truncate text-xs text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : pNaam(l.leerkracht_id ?? '')} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
             </div>
-            <div className="flex shrink-0 gap-1">{extra.slice(0, 2).map((i) => <TypeLabel key={i.id} type={i.type} />)}</div>
+            <div className="flex shrink-0 gap-1">
+              <LesStatus les={l} />
+              {l.status !== 'vervalt' && extra.slice(0, l.status === 'normaal' ? 2 : 1).map((i) => <TypeLabel key={i.id} type={i.type} />)}
+            </div>
           </li>
         )
       })}
-      {wd === 3 && <li className="px-3 pt-2 text-sm text-muted">Woensdagnamiddag vrij ☀︎</li>}
+      {wd === 3 && !lessen.some((l) => l.lesuur > 4) && <li className="px-3 pt-2 text-sm text-muted">Woensdagnamiddag vrij ☀︎</li>}
     </ol>
   )
 }
@@ -125,11 +132,6 @@ export function Vandaag() {
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [bewerk, setBewerk] = useState<AgendaItem | null | 'nieuw'>(null)
 
-  const slots = useMemo(() => {
-    const ids = new Set(lesgroepIds)
-    return rol === 'admin' ? [] : basis.rooster.filter((r) => ids.has(r.lesgroep_id))
-  }, [basis.rooster, lesgroepIds, rol])
-
   const klaar = status.data
   const komend = (items.data ?? []).filter((i) => !(doel && klaar?.has(i.id)))
   const vandaagSessies = (sessies.data ?? []).filter((s) => s.datum === vandaag())
@@ -177,7 +179,7 @@ export function Vandaag() {
           {rol !== 'admin' && (
             <Kaart titel={dag === vandaag() ? 'Lessen vandaag' : `Lessen ${dagLabel(dag).toLowerCase()}`}
               actie={<Link to="/agenda" className="text-sm font-medium text-bord">Week</Link>}>
-              <Lessen slots={slots} dag={dag} items={items.data ?? []} toonKlas={rol === 'leerkracht'} />
+              <Lessen lesgroepIds={lesgroepIds} dag={dag} items={items.data ?? []} toonKlas={rol === 'leerkracht'} />
             </Kaart>
           )}
           <Kaart titel={beheert ? 'Komende taken en toetsen' : 'Komt eraan'}

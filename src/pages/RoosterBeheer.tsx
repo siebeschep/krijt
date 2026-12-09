@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, CalendarClock, Plus, Trash2 } from 'lucide-react'
+import { useMij, useWijzigingen } from '../lib/data'
+import { lessenOpDag, type Les } from '../lib/rooster'
+import { check, supabase } from '../lib/supabase'
+import { cn, dagLabel, DAGEN, ISO_WEEKDAG, LESUREN, naam, pauzeVoor, plusDagen, UREN, vandaag } from '../lib/utils'
+import { LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
+
+type Deel = 'week' | 'dag' | 'uren'
+
+export function RoosterBeheer() {
+  const { basis } = useMij()
+  const [deel, setDeel] = useState<Deel>('week')
+  const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Segment<Deel> waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
+        {deel !== 'uren' && (
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Klas">
+            {basis.klassen.map((k) => (
+              <button key={k.id} role="tab" aria-selected={klasId === k.id} onClick={() => setKlasId(k.id)}
+                className={cn('h-9 rounded-lg border px-3 text-sm font-medium', klasId === k.id ? 'border-bord bg-bord-soft text-bord' : 'border-line bg-surface text-muted hover:text-ink')}>
+                {k.naam}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {deel === 'week' && <Weekrooster klasId={klasId} />}
+      {deel === 'dag' && <Dagwijzigingen klasId={klasId} />}
+      {deel === 'uren' && <Lesuren />}
+    </>
+  )
+}
+
+/* ───────── Vast weekrooster ───────── */
+function Weekrooster({ klasId }: { klasId: string }) {
+  const { basis } = useMij()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const [cel, setCel] = useState<{ wd: number; u: number } | null>(null)
+  const [lg, setLg] = useState('')
+  const [lokaal, setLokaal] = useState('')
+  const [bezig, setBezig] = useState(false)
+
+  const groepen = basis.lesgroepen.filter((l) => l.klas_id === klasId)
+    .sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
+  const ids = new Set(groepen.map((g) => g.id))
+  const slots = basis.rooster.filter((s) => ids.has(s.lesgroep_id))
+  const op = (wd: number, u: number) => slots.filter((s) => s.weekdag === wd && s.lesuur === u)
+  const uren = UREN()
+
+  const open = (wd: number, u: number) => {
+    const s = op(wd, u)[0]
+    setCel({ wd, u })
+    setLg(s?.lesgroep_id ?? '')
+    setLokaal(s?.lokaal ?? '')
+  }
+  const kiesLg = (id: string) => {
+    setLg(id)
+    // Stel het lokaal voor dat dit vak meestal gebruikt
+    const vaak = basis.rooster.filter((s) => s.lesgroep_id === id && s.lokaal).map((s) => s.lokaal!)
+    if (vaak.length && !lokaal) setLokaal(vaak.sort((a, b) => vaak.filter((x) => x === b).length - vaak.filter((x) => x === a).length)[0])
+  }
+
+  const waarschuwingen = useMemo(() => {
+    if (!cel || !lg) return []
+    const w: string[] = []
+    const lk = basis.lesgroep.get(lg)?.leerkracht_id
+    for (const s of basis.rooster) {
+      if (s.weekdag !== cel.wd || s.lesuur !== cel.u || ids.has(s.lesgroep_id)) continue
+      const andere = basis.lesgroep.get(s.lesgroep_id)
+      const k = basis.klas.get(andere?.klas_id ?? '')?.naam
+      if (lk && andere?.leerkracht_id === lk) w.push(`${naam(basis.profiel.get(lk))} geeft dan al ${basis.vakVan(s.lesgroep_id)?.naam} in ${k}.`)
+      if (lokaal.trim() && s.lokaal?.toLowerCase() === lokaal.trim().toLowerCase()) w.push(`Lokaal ${s.lokaal} is dan al bezet door ${k}.`)
+    }
+    return w
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cel, lg, lokaal, basis])
+
+  const bewaar = async () => {
+    if (!cel) return
+    setBezig(true)
+    try {
+      const bestaand = op(cel.wd, cel.u).map((s) => s.id)
+      if (bestaand.length) check(await supabase.from('rooster').delete().in('id', bestaand))
+      if (lg) check(await supabase.from('rooster').insert({ lesgroep_id: lg, weekdag: cel.wd, lesuur: cel.u, lokaal: lokaal.trim() || null }))
+      await qc.invalidateQueries({ queryKey: ['basis'] })
+      meld(lg ? 'Les opgeslagen' : 'Les verwijderd uit het rooster')
+      setCel(null)
+    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+
+  const perVak = groepen.map((g) => ({ g, n: slots.filter((s) => s.lesgroep_id === g.id).length }))
+
+  if (!groepen.length) return <Kaart><Leeg titel="Deze klas heeft nog geen vakken" tekst="Koppel eerst vakken aan de klas bij Klassen en vakken." /></Kaart>
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+        <div className="min-w-[640px]">
+          <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line">
+            <div />
+            {[1, 2, 3, 4, 5].map((wd) => <div key={wd} className="border-l border-line px-2.5 py-2 text-sm font-semibold capitalize">{DAGEN[wd]}</div>)}
+          </div>
+          {uren.map((u) => (
+            <div key={u} className={cn('grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
+              <div className="px-2 py-2 text-right num"><p className="text-[13px] font-semibold">{LESUREN[u][0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
+              {[1, 2, 3, 4, 5].map((wd) => {
+                const s = op(wd, u)[0]
+                const vak = s ? basis.vakVan(s.lesgroep_id) : undefined
+                return (
+                  <button key={wd} onClick={() => open(wd, u)} aria-label={`${DAGEN[wd]} ${u}e lesuur bewerken`}
+                    className="group min-h-[58px] border-l border-line p-1.5 text-left hover:bg-surface-2/70">
+                    {s ? (
+                      <div className="h-full rounded-lg px-2 py-1" style={{ background: `color-mix(in srgb, ${vak?.kleur} 12%, transparent)` }}>
+                        <p className="truncate text-[13px] font-semibold" style={{ color: vak?.kleur }}>{vak?.naam}</p>
+                        <p className="truncate text-[11px] text-muted">{s.lokaal ?? 'geen lokaal'} · {basis.profiel.get(basis.lesgroep.get(s.lesgroep_id)?.leerkracht_id ?? '')?.achternaam ?? '–'}</p>
+                      </div>
+                    ) : <span className="flex h-full items-center justify-center text-muted opacity-0 group-hover:opacity-100"><Plus className="size-4" /></span>}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <Kaart titel="Uren per week">
+        <ul className="space-y-1.5">
+          {perVak.map(({ g, n }) => (
+            <li key={g.id} className="flex items-center gap-2.5 text-sm">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: basis.vak.get(g.vak_id)?.kleur }} />
+              <span className="flex-1 truncate">{basis.vak.get(g.vak_id)?.naam}</span>
+              <span className={cn('font-semibold num', !n && 'text-rood')}>{n}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 border-t border-line pt-2 text-sm font-medium num">Totaal: {slots.length} lesuren</p>
+      </Kaart>
+
+      <Venster open={!!cel} sluit={() => setCel(null)} titel={cel ? `${DAGEN[cel.wd][0].toUpperCase()}${DAGEN[cel.wd].slice(1)}, ${cel.u}e lesuur` : ''}
+        voet={<><Knop variant="rand" onClick={() => setCel(null)}>Annuleren</Knop><Knop onClick={bewaar} bezig={bezig}>Opslaan</Knop></>}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Dit verandert het vaste rooster van {basis.klas.get(klasId)?.naam} voor elke week. Voor één dag gebruik je “Wijzigingen per dag”.</p>
+          <Veld label="Vak">
+            <Keuze value={lg} onChange={(e) => kiesLg(e.target.value)}>
+              <option value="">Geen les</option>
+              {groepen.map((g) => <option key={g.id} value={g.id}>{basis.vak.get(g.vak_id)?.naam} · {naam(basis.profiel.get(g.leerkracht_id ?? ''))}</option>)}
+            </Keuze>
+          </Veld>
+          {lg && <Veld label="Lokaal"><Invoer value={lokaal} onChange={(e) => setLokaal(e.target.value)} placeholder="Bv. A12" /></Veld>}
+          {waarschuwingen.map((w) => <p key={w} className="flex gap-2 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</p>)}
+        </div>
+      </Venster>
+    </div>
+  )
+}
+
+/* ───────── Wijzigingen voor één dag ───────── */
+function Dagwijzigingen({ klasId }: { klasId: string }) {
+  const { basis } = useMij()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const start = (() => { const v = vandaag(); const wd = ISO_WEEKDAG(v); return wd === 6 ? plusDagen(v, 2) : wd === 7 ? plusDagen(v, 1) : v })()
+  const [dag, setDag] = useState(start)
+  const wijz = useWijzigingen(vandaag(), plusDagen(vandaag(), 90))
+  const [open, setOpen] = useState<{ les?: Les | null; lesuur?: number } | null>(null)
+  const ids = basis.lesgroepen.filter((l) => l.klas_id === klasId).map((l) => l.id)
+  const lessen = lessenOpDag(dag, ids, basis, wijz.data ?? [])
+  const weekend = ISO_WEEKDAG(dag) > 5
+  const vrijeUren = UREN().filter((u) => !lessen.some((l) => l.lesuur === u))
+  const pNaam = (id: string) => naam(basis.profiel.get(id))
+
+  const wis = async (id: string) => {
+    try { check(await supabase.from('roosterwijzigingen').delete().eq('id', id)); await qc.invalidateQueries({ queryKey: ['wijzigingen'] }); meld('Wijziging verwijderd') } catch (e) { meld((e as Error).message, true) }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <Kaart titel={<span className="first-letter:uppercase inline-block">{dagLabel(dag)} · {basis.klas.get(klasId)?.naam}</span>}
+        actie={<Invoer type="date" value={dag} onChange={(e) => e.target.value && setDag(e.target.value)} className="!h-9 !w-auto text-sm" aria-label="Dag kiezen" />}>
+        {weekend ? <Leeg icoon={<CalendarClock className="size-5" />} titel="Weekend" tekst="Kies een schooldag." /> : (
+          <>
+            <ul className="space-y-1.5">
+              {lessen.map((l) => {
+                const vak = basis.vakVan(l.lesgroep_id)
+                const extra = wijzigingTekst(l, pNaam)
+                return (
+                  <li key={l.sleutel}>
+                    <button onClick={() => setOpen({ les: l })} className={cn('flex w-full items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left hover:border-bord', l.status === 'vervalt' && 'bg-rood-soft/40')}>
+                      <span className="w-10 shrink-0 text-right text-sm font-semibold num">{LESUREN[l.lesuur]?.[0]}</span>
+                      <VakBlok vak={vak} />
+                      <span className="min-w-0 flex-1">
+                        <span className={cn('block truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}</span>
+                        <span className="block truncate text-xs text-muted">{l.lesuur}e uur · {l.lokaal ?? '–'} · {pNaam(l.leerkracht_id ?? '')}{extra ? ` · ${extra}` : ''}</span>
+                      </span>
+                      <LesStatus les={l} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {!lessen.length && <p className="py-4 text-center text-sm text-muted">Geen lessen op deze dag.</p>}
+            {vrijeUren.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-muted">Extra les op het</span>
+                {vrijeUren.map((u) => <Knop key={u} variant="rand" klein onClick={() => setOpen({ lesuur: u })}>{u}e uur</Knop>)}
+              </div>
+            )}
+          </>
+        )}
+      </Kaart>
+
+      <Kaart titel="Komende wijzigingen">
+        {wijz.isLoading ? <Laden regels={3} /> : !(wijz.data ?? []).length ? <p className="text-sm text-muted">Geen wijzigingen gepland.</p> : (
+          <ul>
+            {(wijz.data ?? []).map((w) => {
+              const lg = basis.lesgroep.get(w.lesgroep_id)
+              return (
+                <li key={w.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
+                  <VakBlok vak={basis.vakVan(w.lesgroep_id)} />
+                  <button className="min-w-0 flex-1 text-left" onClick={() => { setDag(w.datum) }}>
+                    <p className="truncate text-sm font-medium">{basis.vakVan(w.lesgroep_id)?.naam} · {basis.klas.get(lg?.klas_id ?? '')?.naam}</p>
+                    <p className="truncate text-xs text-muted first-letter:uppercase">{dagLabel(w.datum, true)} · {w.lesuur}e uur · {w.soort === 'vervalt' ? 'valt weg' : w.soort === 'extra' ? 'extra les' : [w.lokaal && `lokaal ${w.lokaal}`, w.vervanger_id && `vervanger ${pNaam(w.vervanger_id)}`].filter(Boolean).join(', ') || 'gewijzigd'}</p>
+                  </button>
+                  <button onClick={() => wis(w.id)} className="rounded-lg p-2 text-muted hover:bg-rood-soft hover:text-rood" aria-label="Wijziging verwijderen"><Trash2 className="size-4" /></button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Kaart>
+
+      <WijzigingVenster open={!!open} sluit={() => setOpen(null)} datum={dag} klasId={klasId} les={open?.les} lesuur={open?.lesuur} />
+    </div>
+  )
+}
+
+/* ───────── Lesuren ───────── */
+function Lesuren() {
+  const { basis } = useMij()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const [rijen, setRijen] = useState(basis.lesuren.length ? basis.lesuren : UREN().map((u) => ({ nummer: u, begin: LESUREN[u][0], einde: LESUREN[u][1] })))
+  const [bezig, setBezig] = useState(false)
+  useEffect(() => { if (basis.lesuren.length) setRijen(basis.lesuren) }, [basis.lesuren])
+
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const tijd = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const fouten = rijen.flatMap((r, i) => {
+    const f: string[] = []
+    if (!r.begin || !r.einde || min(r.einde) <= min(r.begin)) f.push(`${r.nummer}e lesuur: het einde moet na het begin liggen.`)
+    if (i > 0 && min(r.begin) < min(rijen[i - 1].einde)) f.push(`${r.nummer}e lesuur begint voor het ${rijen[i - 1].nummer}e gedaan is.`)
+    return f
+  })
+  const zet = (i: number, k: 'begin' | 'einde', v: string) => setRijen(rijen.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
+  const voegToe = () => {
+    const laatste = rijen[rijen.length - 1]
+    const b = laatste ? min(laatste.einde) : 8 * 60 + 25
+    setRijen([...rijen, { nummer: (laatste?.nummer ?? 0) + 1, begin: tijd(b), einde: tijd(b + 50) }])
+  }
+  const laatsteInGebruik = rijen.length && basis.rooster.some((s) => s.lesuur === rijen[rijen.length - 1].nummer)
+
+  const bewaar = async () => {
+    if (fouten.length) return meld(fouten[0], true)
+    setBezig(true)
+    try {
+      check(await supabase.from('lesuren').upsert(rijen.map((r) => ({ nummer: r.nummer, begin: r.begin, einde: r.einde }))))
+      const max = rijen[rijen.length - 1]?.nummer ?? 0
+      check(await supabase.from('lesuren').delete().gt('nummer', max))
+      await qc.invalidateQueries({ queryKey: ['basis'] })
+      meld('Lesuren opgeslagen')
+    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+
+  return (
+    <Kaart titel="Lesuren van de school" className="max-w-xl">
+      <p className="mb-3 text-sm text-muted">Deze uren gelden voor alle klassen. Een pauze van 20 minuten of meer wordt in de agenda als lijn getoond.</p>
+      <div className="space-y-2">
+        <div className="grid grid-cols-[64px_1fr_1fr_40px] gap-2 text-xs font-medium text-muted"><span>Lesuur</span><span>Begin</span><span>Einde</span><span /></div>
+        {rijen.map((r, i) => (
+          <div key={r.nummer}>
+            {i > 0 && min(r.begin) - min(rijen[i - 1].einde) >= 20 && (
+              <p className="mb-2 text-center text-xs text-muted">pauze van {min(r.begin) - min(rijen[i - 1].einde)} minuten</p>
+            )}
+            <div className="grid grid-cols-[64px_1fr_1fr_40px] items-center gap-2">
+              <span className="font-semibold num">{r.nummer}e</span>
+              <Invoer type="time" value={r.begin} onChange={(e) => zet(i, 'begin', e.target.value)} aria-label={`Begin ${r.nummer}e lesuur`} />
+              <Invoer type="time" value={r.einde} onChange={(e) => zet(i, 'einde', e.target.value)} aria-label={`Einde ${r.nummer}e lesuur`} />
+              {i === rijen.length - 1 && rijen.length > 1 && !laatsteInGebruik ? (
+                <button onClick={() => setRijen(rijen.slice(0, -1))} className="rounded-lg p-2 text-muted hover:bg-rood-soft hover:text-rood" aria-label="Laatste lesuur verwijderen"><Trash2 className="size-4" /></button>
+              ) : <span />}
+            </div>
+          </div>
+        ))}
+      </div>
+      {laatsteInGebruik ? <p className="mt-2 text-xs text-muted">Het laatste lesuur staat in het rooster en kan je daarom niet verwijderen.</p> : null}
+      {fouten.length > 0 && <p className="mt-3 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood">{fouten[0]}</p>}
+      <div className="mt-4 flex gap-2">
+        {rijen.length < 12 && <Knop variant="rand" onClick={voegToe}><Plus className="size-4" />Lesuur</Knop>}
+        <Knop onClick={bewaar} bezig={bezig} disabled={fouten.length > 0}>Opslaan</Knop>
+      </div>
+    </Kaart>
+  )
+}
+
