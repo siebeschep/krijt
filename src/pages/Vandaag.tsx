@@ -1,0 +1,253 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
+import { useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus } from '../lib/data'
+import type { AgendaItem, RoosterSlot } from '../lib/types'
+import { cn, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
+import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
+import { Avatar, Kaart, Knop, Laden, Leeg, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
+
+/** Eerste schooldag vanaf vandaag (za/zo → maandag). */
+function schooldag() {
+  const v = vandaag()
+  const wd = ISO_WEEKDAG(v)
+  return wd === 6 ? plusDagen(v, 2) : wd === 7 ? plusDagen(v, 1) : v
+}
+
+function Lessen({ slots, dag, items, toonKlas }: { slots: RoosterSlot[]; dag: string; items: AgendaItem[]; toonKlas?: boolean }) {
+  const { basis } = useMij()
+  const nu = dag === vandaag() ? huidigLesuur() : null
+  const wd = ISO_WEEKDAG(dag)
+  const vandaagSlots = slots.filter((s) => s.weekdag === wd).sort((a, b) => a.lesuur - b.lesuur)
+  if (!vandaagSlots.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
+  return (
+    <ol className="space-y-1">
+      {vandaagSlots.map((s) => {
+        const lg = basis.lesgroep.get(s.lesgroep_id)
+        const vak = basis.vak.get(lg?.vak_id ?? '')
+        const lk = basis.profiel.get(lg?.leerkracht_id ?? '')
+        const extra = items.filter((i) => i.lesgroep_id === s.lesgroep_id && i.datum === dag)
+        const actief = nu === s.lesuur
+        return (
+          <li key={s.id} className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : 'odd:bg-surface-2/50')}>
+            {actief && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-krijt" />}
+            <div className="w-12 shrink-0 text-right num">
+              <div className="text-sm font-semibold">{LESUREN[s.lesuur]?.[0]}</div>
+              <div className="text-[11px] text-muted">{s.lesuur}e uur</div>
+            </div>
+            <VakBlok vak={vak} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
+              <p className="truncate text-xs text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : naam(lk)} · {s.lokaal}</p>
+            </div>
+            <div className="flex shrink-0 gap-1">{extra.slice(0, 2).map((i) => <TypeLabel key={i.id} type={i.type} />)}</div>
+          </li>
+        )
+      })}
+      {wd === 3 && <li className="px-3 pt-2 text-sm text-muted">Woensdagnamiddag vrij ☀︎</li>}
+    </ol>
+  )
+}
+
+function PrikbordKaart() {
+  const prik = usePrikbord()
+  return (
+    <Kaart titel="Prikbord">
+      {prik.isLoading ? <Laden regels={2} /> : !prik.data?.length ? <p className="text-sm text-muted">Geen nieuws.</p> : (
+        <ul className="space-y-3">
+          {prik.data.slice(0, 4).map((p) => (
+            <li key={p.id}>
+              <p className="flex items-center gap-1.5 font-medium">{p.vastgepind && <Pin className="size-3.5 text-bord" />}{p.titel}</p>
+              <p className="text-sm text-muted">{p.inhoud}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Kaart>
+  )
+}
+
+function BerichtenKaart() {
+  const { basis } = useMij()
+  const inbox = useInbox()
+  const rijen = (inbox.data ?? []).filter((r) => !r.gearchiveerd).slice(0, 4)
+  return (
+    <Kaart titel="Berichten" actie={<Link to="/berichten" className="text-sm font-medium text-bord">Alles</Link>}>
+      {inbox.isLoading ? <Laden regels={2} /> : !rijen.length ? <p className="text-sm text-muted">Je inbox is leeg.</p> : (
+        <ul className="-mx-2">
+          {rijen.map((r) => {
+            const van = basis.profiel.get(r.bericht.afzender_id)
+            return (
+              <li key={r.bericht_id}>
+                <Link to={`/berichten/${r.bericht.draad_id}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+                  <Avatar p={van} klein />
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('truncate text-sm', !r.gelezen_op ? 'font-semibold' : 'font-medium')}>{r.bericht.onderwerp}</p>
+                    <p className="truncate text-xs text-muted">{naam(van)} · {relTijd(r.bericht.created_at)}</p>
+                  </div>
+                  {!r.gelezen_op && <span className="size-2 rounded-full bg-rood" aria-label="Ongelezen" />}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Kaart>
+  )
+}
+
+function KomtEraan({ items, klaar, open, leeg }: { items: AgendaItem[]; klaar?: Set<string>; open: (i: AgendaItem) => void; leeg: string }) {
+  const dagen = useMemo(() => {
+    const m = new Map<string, AgendaItem[]>()
+    for (const i of items) m.set(i.datum, [...(m.get(i.datum) ?? []), i])
+    return [...m.entries()]
+  }, [items])
+  if (!items.length) return <Leeg icoon={<Sparkles className="size-5" />} titel={leeg} />
+  return (
+    <div className="space-y-4">
+      {dagen.map(([d, lijst]) => (
+        <div key={d}>
+          <h3 className="mb-1 text-xs font-semibold text-muted first-letter:uppercase">{dagLabel(d)}</h3>
+          {lijst.map((i) => <ItemRij key={i.id} item={i} klaar={klaar?.has(i.id)} open={open} />)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Vandaag() {
+  const { ik, rol, doel, basis, lesgroepIds, beheert } = useMij()
+  const dag = schooldag()
+  const items = useItems(vandaag(), plusDagen(vandaag(), 7), lesgroepIds)
+  const status = useStatus(doel?.id)
+  const sessies = useSessies(doel?.id)
+  const evals = useEvaluaties(lesgroepIds)
+  const [open, setOpen] = useState<AgendaItem | null>(null)
+  const [bewerk, setBewerk] = useState<AgendaItem | null | 'nieuw'>(null)
+
+  const slots = useMemo(() => {
+    const ids = new Set(lesgroepIds)
+    return rol === 'admin' ? [] : basis.rooster.filter((r) => ids.has(r.lesgroep_id))
+  }, [basis.rooster, lesgroepIds, rol])
+
+  const klaar = status.data
+  const komend = (items.data ?? []).filter((i) => !(doel && klaar?.has(i.id)))
+  const vandaagSessies = (sessies.data ?? []).filter((s) => s.datum === vandaag())
+
+  const laatstePunten = useMemo(() => {
+    if (!doel) return []
+    const r: { id: string; titel: string; lg: string; score: number; max: number; datum: string }[] = []
+    for (const e of evals.data ?? []) {
+      if (!e.gepubliceerd) continue
+      const s = e.scores.find((x) => x.leerling_id === doel.id)
+      if (s?.score != null) r.push({ id: e.id, titel: e.titel, lg: e.lesgroep_id, score: s.score, max: e.max_score, datum: e.datum })
+    }
+    return r.sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 4)
+  }, [evals.data, doel])
+
+  const ongepubliceerd = beheert ? (evals.data ?? []).filter((e) => !e.gepubliceerd).length : 0
+  const telRol = (r: string) => basis.profielen.filter((p) => p.rol === r).length
+
+  return (
+    <>
+      <PaginaKop
+        titel={`${groet()}, ${ik.voornaam}`}
+        sub={<span className="first-letter:uppercase inline-block">{fmt(new Date(), 'EEEE d MMMM')}{rol === 'ouder' && doel ? ` · je bekijkt ${doel.voornaam} (${basis.klas.get(doel.klas_id ?? '')?.naam ?? ''})` : ''}</span>}
+        acties={beheert && (
+          <>
+            <Knop onClick={() => setBewerk('nieuw')}><CalendarPlus className="size-4" />Taak of toets</Knop>
+            <Link to="/punten"><Knop variant="rand"><GraduationCap className="size-4" />Punten</Knop></Link>
+          </>
+        )}
+      />
+
+      {rol === 'admin' && (
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[['Leerlingen', telRol('leerling')], ['Leerkrachten', telRol('leerkracht')], ['Ouders', telRol('ouder')], ['Klassen', basis.klassen.length]].map(([l, n]) => (
+            <div key={l} className="rounded-2xl border border-line bg-surface p-4">
+              <p className="text-sm text-muted">{l}</p>
+              <p className="mt-1 text-[32px] leading-none font-semibold num">{n}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          {rol !== 'admin' && (
+            <Kaart titel={dag === vandaag() ? 'Lessen vandaag' : `Lessen ${dagLabel(dag).toLowerCase()}`}
+              actie={<Link to="/agenda" className="text-sm font-medium text-bord">Week</Link>}>
+              <Lessen slots={slots} dag={dag} items={items.data ?? []} toonKlas={rol === 'leerkracht'} />
+            </Kaart>
+          )}
+          <Kaart titel={beheert ? 'Komende taken en toetsen' : 'Komt eraan'}
+            actie={<Link to={doel ? '/taken' : '/agenda'} className="inline-flex items-center gap-1 text-sm font-medium text-bord">Alles <ArrowRight className="size-3.5" /></Link>}>
+            {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, rol === 'admin' ? 10 : 20)} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
+          </Kaart>
+        </div>
+
+        <div className="space-y-4">
+          {doel && (
+            <Kaart titel="Studeren vandaag" actie={<Link to="/planner" className="text-sm font-medium text-bord">Planner</Link>}>
+              {sessies.isLoading ? <Laden regels={1} /> : vandaagSessies.length ? (
+                <ul className="space-y-2">
+                  {vandaagSessies.map((s) => {
+                    const it = (items.data ?? []).find((i) => i.id === s.item_id)
+                    const vak = it ? basis.vakVan(it.lesgroep_id) : undefined
+                    return (
+                      <li key={s.id} className={cn('flex items-center gap-3', s.klaar && 'opacity-50')}>
+                        <VakBlok vak={vak} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{it?.titel ?? 'Studeren'}</span>
+                        <span className="text-sm text-muted num">{minutenTekst(s.minuten)}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <div className="flex items-center gap-3 rounded-xl bg-bord-soft p-3">
+                  <Sparkles className="size-5 shrink-0 text-bord" />
+                  <p className="text-sm">Laat Krijt je leerwerk spreiden over de komende dagen.</p>
+                  {rol === 'leerling' && <Link to="/planner" className="ml-auto shrink-0 text-sm font-semibold text-bord">Plan</Link>}
+                </div>
+              )}
+            </Kaart>
+          )}
+
+          {doel && (
+            <Kaart titel="Laatste punten" actie={<Link to="/punten" className="text-sm font-medium text-bord">Rapport</Link>}>
+              {evals.isLoading ? <Laden regels={2} /> : !laatstePunten.length ? <p className="text-sm text-muted">Nog geen punten.</p> : (
+                <ul className="space-y-2.5">
+                  {laatstePunten.map((p) => {
+                    const pct = (p.score / p.max) * 100
+                    return (
+                      <li key={p.id} className="flex items-center gap-3">
+                        <VakBlok vak={basis.vakVan(p.lg)} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.titel}</span>
+                        <span className="text-sm font-semibold num" style={{ color: pctKleur(pct) }}>{komma(p.score)}/{komma(p.max, 0)}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Kaart>
+          )}
+
+          {beheert && ongepubliceerd > 0 && (
+            <Link to="/punten" className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-bord">
+              <GraduationCap className="size-5 text-bord" />
+              <span className="flex-1 text-sm"><b className="font-semibold">{ongepubliceerd} evaluatie{ongepubliceerd > 1 ? 's' : ''}</b> nog niet zichtbaar voor leerlingen</span>
+              <ArrowRight className="size-4 text-muted" />
+            </Link>
+          )}
+
+          <BerichtenKaart />
+          <PrikbordKaart />
+          {!doel && rol === 'ouder' && <Leeg icoon={<Inbox className="size-5" />} titel="Nog geen kinderen gekoppeld" tekst="Vraag de school om je account te koppelen." />}
+        </div>
+      </div>
+
+      <ItemDetail item={open} klaar={open ? klaar?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setBewerk(i) }} />
+      <ItemFormulier open={!!bewerk} item={bewerk === 'nieuw' ? null : bewerk} sluit={() => setBewerk(null)} />
+    </>
+  )
+}

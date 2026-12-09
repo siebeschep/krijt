@@ -1,0 +1,97 @@
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { LogOut } from 'lucide-react'
+import { useMij, useSessie } from '../lib/data'
+import { supabase, vertaalFout } from '../lib/supabase'
+import { cn, naam, ROL_LABEL } from '../lib/utils'
+import { Avatar, Invoer, Kaart, Knop, PaginaKop, Segment, Veld, useMeld } from '../components/ui'
+
+const KLEUREN = ['#0f5c4d', '#2563eb', '#7c3aed', '#c026d3', '#e11d48', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#475569']
+
+function huidigThema(): 'systeem' | 'licht' | 'donker' {
+  try { const t = localStorage.getItem('krijt-thema'); return t === 'licht' || t === 'donker' ? t : 'systeem' } catch { return 'systeem' }
+}
+
+export function Profiel() {
+  const { ik, rol, basis, kinderen } = useMij()
+  const sessie = useSessie()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const [thema, setThema] = useState(huidigThema)
+  const [ww, setWw] = useState('')
+  const [ww2, setWw2] = useState('')
+  const [bezig, setBezig] = useState(false)
+
+  const kiesThema = (t: 'systeem' | 'licht' | 'donker') => {
+    setThema(t)
+    try { if (t === 'systeem') localStorage.removeItem('krijt-thema'); else localStorage.setItem('krijt-thema', t) } catch { /* */ }
+    const donker = t === 'donker' || (t === 'systeem' && matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.classList.toggle('dark', donker)
+  }
+  const kiesKleur = async (k: string) => {
+    const res = await supabase.from('profielen').update({ kleur: k }).eq('id', ik.id)
+    if (res.error) return meld(res.error.message, true)
+    qc.invalidateQueries({ queryKey: ['basis'] })
+  }
+  const wijzigWachtwoord = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (ww.length < 8) return meld('Minstens 8 tekens.', true)
+    if (ww !== ww2) return meld('De twee wachtwoorden zijn niet gelijk.', true)
+    setBezig(true)
+    const { error } = await supabase.auth.updateUser({ password: ww })
+    setBezig(false)
+    if (error) return meld(vertaalFout(error.message), true)
+    setWw(''); setWw2('')
+    meld('Wachtwoord gewijzigd')
+  }
+
+  return (
+    <>
+      <PaginaKop titel="Profiel" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Kaart>
+          <div className="flex items-center gap-4 pt-2">
+            <span className="scale-150 p-2"><Avatar p={ik} /></span>
+            <div className="min-w-0">
+              <p className="truncate text-xl font-semibold">{naam(ik)}</p>
+              <p className="text-muted">{ROL_LABEL[rol]}{ik.klas_id ? ` · ${basis.klas.get(ik.klas_id)?.naam}` : ''}</p>
+              <p className="truncate text-sm text-muted">{sessie?.user.email}</p>
+              {kinderen.length > 0 && <p className="text-sm text-muted">Ouder van {kinderen.map((k) => k.voornaam).join(' en ')}</p>}
+            </div>
+          </div>
+          <p className="mt-5 mb-2 text-sm font-medium">Kleur van je avatar</p>
+          <div className="flex flex-wrap gap-2">
+            {KLEUREN.map((k) => (
+              <button key={k} onClick={() => kiesKleur(k)} aria-label={`Kleur ${k}`} aria-pressed={ik.kleur === k}
+                className={cn('size-9 rounded-full ring-offset-2 ring-offset-surface', ik.kleur === k && 'ring-2 ring-ink')} style={{ background: k }} />
+            ))}
+          </div>
+        </Kaart>
+
+        <Kaart titel="Weergave">
+          <Segment waarde={thema} kies={kiesThema} opties={[{ w: 'systeem', label: 'Automatisch' }, { w: 'licht', label: 'Licht' }, { w: 'donker', label: 'Donker' }]} />
+          <p className="mt-5 mb-2 text-sm font-medium">Sneltoetsen</p>
+          <ul className="space-y-1.5 text-sm">
+            <li className="flex justify-between"><span className="text-muted">Zoeken of springen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl K</kbd></li>
+            <li className="flex justify-between"><span className="text-muted">Naar menu-onderdeel</span><kbd className="rounded-md border border-line px-1.5 text-xs">1 – 8</kbd></li>
+            <li className="flex justify-between"><span className="text-muted">Bericht versturen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl Enter</kbd></li>
+            <li className="flex justify-between"><span className="text-muted">Punten: volgende leerling</span><kbd className="rounded-md border border-line px-1.5 text-xs">Enter</kbd></li>
+          </ul>
+        </Kaart>
+
+        <Kaart titel="Wachtwoord wijzigen">
+          <form onSubmit={wijzigWachtwoord} className="space-y-3">
+            <Veld label="Nieuw wachtwoord"><Invoer type="password" autoComplete="new-password" value={ww} onChange={(e) => setWw(e.target.value)} /></Veld>
+            <Veld label="Herhaal"><Invoer type="password" autoComplete="new-password" value={ww2} onChange={(e) => setWw2(e.target.value)} /></Veld>
+            <Knop type="submit" bezig={bezig}>Wijzigen</Knop>
+          </form>
+        </Kaart>
+
+        <Kaart titel="Afmelden">
+          <p className="mb-3 text-sm text-muted">Op een gedeelde computer meld je best altijd af.</p>
+          <Knop variant="gevaar" onClick={() => supabase.auth.signOut()}><LogOut className="size-4" />Afmelden</Knop>
+        </Kaart>
+      </div>
+    </>
+  )
+}

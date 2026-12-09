@@ -1,0 +1,230 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { X, Loader2, Check } from 'lucide-react'
+import { cn, initialen, TYPE_META } from '../lib/utils'
+import type { ItemType, Profiel, Vak } from '../lib/types'
+
+/* ───────── Knoppen ───────── */
+type KnopVariant = 'primair' | 'zacht' | 'rand' | 'kaal' | 'gevaar'
+export function Knop({ variant = 'primair', klein, bezig, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: KnopVariant; klein?: boolean; bezig?: boolean }) {
+  return (
+    <button
+      {...p}
+      disabled={p.disabled || bezig}
+      className={cn(
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors select-none disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap',
+        klein ? 'h-9 px-3 text-sm' : 'h-11 px-4 text-[15px]',
+        variant === 'primair' && 'bg-bord text-bord-ink hover:brightness-110 active:brightness-95',
+        variant === 'zacht' && 'bg-bord-soft text-bord hover:brightness-[.97]',
+        variant === 'rand' && 'border border-line bg-surface hover:bg-surface-2',
+        variant === 'kaal' && 'hover:bg-surface-2 text-ink',
+        variant === 'gevaar' && 'bg-rood-soft text-rood hover:brightness-95',
+        className,
+      )}
+    >
+      {bezig && <Loader2 className="size-4 animate-spin" />}
+      {children}
+    </button>
+  )
+}
+
+export function IconKnop({ label, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button {...p} aria-label={label} title={label}
+      className={cn('inline-flex size-10 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink transition-colors', className)}>
+      {children}
+    </button>
+  )
+}
+
+/* ───────── Kaarten & koppen ───────── */
+export function Kaart({ titel, actie, children, className, padding = true }: { titel?: ReactNode; actie?: ReactNode; children: ReactNode; className?: string; padding?: boolean }) {
+  return (
+    <section className={cn('rounded-2xl border border-line bg-surface', className)}>
+      {(titel || actie) && (
+        <header className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-1 md:px-5">
+          <h2 className="text-[15px] font-semibold">{titel}</h2>
+          {actie}
+        </header>
+      )}
+      <div className={cn(padding && 'px-4 pb-4 pt-2 md:px-5')}>{children}</div>
+    </section>
+  )
+}
+
+export function PaginaKop({ titel, sub, acties }: { titel: ReactNode; sub?: ReactNode; acties?: ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-[26px] leading-tight font-semibold tracking-tight md:text-[30px] text-balance">{titel}</h1>
+        {sub && <p className="mt-1 text-muted">{sub}</p>}
+      </div>
+      {acties && <div className="flex flex-wrap gap-2">{acties}</div>}
+    </div>
+  )
+}
+
+/* ───────── Kleine bouwstenen ───────── */
+export function TypeLabel({ type }: { type: ItemType }) {
+  const m = TYPE_META[type]
+  return (
+    <span className="inline-flex h-6 items-center rounded-md px-2 text-xs font-semibold" style={{ background: m.zacht, color: m.kleur }}>
+      {m.label}
+    </span>
+  )
+}
+
+export function VakBlok({ vak, groot }: { vak?: Vak; groot?: boolean }) {
+  return (
+    <span
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-lg font-semibold text-white', groot ? 'size-11 text-sm' : 'size-8 text-[11px]')}
+      style={{ background: vak?.kleur ?? 'var(--muted)' }}
+      aria-hidden
+    >
+      {vak?.kort ?? '?'}
+    </span>
+  )
+}
+
+export function Avatar({ p, klein }: { p?: Profiel | null; klein?: boolean }) {
+  return (
+    <span
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white', klein ? 'size-7 text-[11px]' : 'size-9 text-xs')}
+      style={{ background: p?.kleur ?? 'var(--muted)' }}
+      aria-hidden
+    >
+      {initialen(p)}
+    </span>
+  )
+}
+
+export function Vinkje({ aan, onClick, label, uit }: { aan: boolean; onClick?: () => void; label: string; uit?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={aan}
+      aria-label={label}
+      disabled={uit}
+      onClick={(e) => { e.stopPropagation(); onClick?.() }}
+      className={cn(
+        'flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors',
+        aan ? 'border-bord bg-bord text-bord-ink' : 'border-line bg-surface hover:border-bord',
+        uit && 'pointer-events-none opacity-70',
+      )}
+    >
+      {aan && <Check className="size-4" strokeWidth={3} />}
+    </button>
+  )
+}
+
+export function Leeg({ icoon, titel, tekst, actie }: { icoon?: ReactNode; titel: string; tekst?: string; actie?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-10 text-center">
+      {icoon && <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">{icoon}</div>}
+      <p className="font-medium">{titel}</p>
+      {tekst && <p className="mt-1 max-w-sm text-sm text-muted">{tekst}</p>}
+      {actie && <div className="mt-4">{actie}</div>}
+    </div>
+  )
+}
+
+export function Laden({ regels = 3 }: { regels?: number }) {
+  return (
+    <div className="space-y-2.5 py-2" aria-label="Laden">
+      {Array.from({ length: regels }).map((_, i) => (
+        <div key={i} className="h-12 animate-pulse rounded-xl bg-surface-2" style={{ opacity: 1 - i * 0.2 }} />
+      ))}
+    </div>
+  )
+}
+
+export function Segment<const T extends string>({ opties, waarde, kies, className }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string }) {
+  return (
+    <div role="tablist" className={cn('inline-flex rounded-xl bg-surface-2 p-1', className)}>
+      {opties.map((o) => (
+        <button key={o.w} role="tab" aria-selected={waarde === o.w} onClick={() => kies(o.w)}
+          className={cn('h-8 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap', waarde === o.w ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/* ───────── Formulieren ───────── */
+const veldStijl = 'w-full rounded-xl border border-line bg-surface px-3 text-ink placeholder:text-muted/70 focus:border-bord focus:outline-none'
+export function Veld({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={cn('block', className)}>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+    </label>
+  )
+}
+export const Invoer = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(veldStijl, 'h-11', className)} />
+export const Keuze = ({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => (
+  <select {...p} className={cn(veldStijl, 'h-11 pr-8', className)}>{children}</select>
+)
+export const Tekstvak = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cn(veldStijl, 'min-h-28 py-2.5 leading-relaxed', className)} />
+
+/* ───────── Venster (desktop: midden, gsm: onderblad) ───────── */
+export function Venster({ open, sluit, titel, children, voet, breed }: { open: boolean; sluit: () => void; titel: string; children: ReactNode; voet?: ReactNode; breed?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && sluit()
+    window.addEventListener('keydown', k)
+    const vorig = document.activeElement as HTMLElement | null
+    setTimeout(() => ref.current?.querySelector<HTMLElement>('input,textarea,select,button[data-autofocus]')?.focus(), 30)
+    document.body.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; vorig?.focus?.() }
+  }, [open, sluit])
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal aria-label={titel}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={sluit} />
+      <div ref={ref} className={cn('opkomen relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl md:rounded-3xl', breed ? 'md:max-w-2xl' : 'md:max-w-lg')}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+          <h2 className="text-base font-semibold">{titel}</h2>
+          <IconKnop label="Sluiten" onClick={sluit} className="-mr-2"><X className="size-5" /></IconKnop>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {voet && <div className="flex justify-end gap-2 border-t border-line px-5 py-3 pb-safe">{voet}</div>}
+      </div>
+    </div>
+  )
+}
+
+/* ───────── Meldingen ───────── */
+type Melding = { id: number; tekst: string; fout?: boolean }
+const MeldCtx = createContext<(tekst: string, fout?: boolean) => void>(() => {})
+export const useMeld = () => useContext(MeldCtx)
+export function MeldProvider({ children }: { children: ReactNode }) {
+  const [lijst, setLijst] = useState<Melding[]>([])
+  const meld = useCallback((tekst: string, fout?: boolean) => {
+    const id = Date.now() + Math.random()
+    setLijst((l) => [...l, { id, tekst, fout }])
+    setTimeout(() => setLijst((l) => l.filter((m) => m.id !== id)), fout ? 6000 : 3000)
+  }, [])
+  return (
+    <MeldCtx.Provider value={meld}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
+        {lijst.map((m) => (
+          <div key={m.id} className={cn('opkomen pointer-events-auto rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg', m.fout ? 'bg-rood text-white' : 'bg-ink text-bg')}>
+            {m.tekst}
+          </div>
+        ))}
+      </div>
+    </MeldCtx.Provider>
+  )
+}
+
+export function PctBalk({ pct, kleur }: { pct: number; kleur: string }) {
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
+      <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.max(2, Math.min(100, pct))}%`, background: kleur }} />
+    </div>
+  )
+}

@@ -1,0 +1,249 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { check, supabase } from './supabase'
+import type {
+  AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Lesgroep, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
+  Studiesessie, Vak,
+} from './types'
+
+/* ───────── Sessie ───────── */
+const SessieCtx = createContext<Session | null | undefined>(undefined)
+export function SessieProvider({ children }: { children: ReactNode }) {
+  const [sessie, setSessie] = useState<Session | null | undefined>(undefined)
+  const qc = useQueryClient()
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSessie(data.session))
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      setSessie(s)
+      if (e === 'SIGNED_OUT') qc.clear()
+    })
+    return () => data.subscription.unsubscribe()
+  }, [qc])
+  return <SessieCtx.Provider value={sessie}>{children}</SessieCtx.Provider>
+}
+export const useSessie = () => useContext(SessieCtx)
+
+/* ───────── Basisdata: klassen, vakken, lesgroepen, rooster, mensen ───────── */
+export interface Basis {
+  klassen: Klas[]
+  vakken: Vak[]
+  lesgroepen: Lesgroep[]
+  rooster: RoosterSlot[]
+  profielen: Profiel[]
+  klas: Map<string, Klas>
+  vak: Map<string, Vak>
+  lesgroep: Map<string, Lesgroep>
+  profiel: Map<string, Profiel>
+  /** vak van een lesgroep */
+  vakVan: (lesgroepId: string) => Vak | undefined
+}
+
+export function useBasis(enabled = true) {
+  return useQuery({
+    queryKey: ['basis'],
+    enabled,
+    staleTime: 10 * 60_000,
+    queryFn: async (): Promise<Basis> => {
+      const [k, v, l, r, p] = await Promise.all([
+        supabase.from('klassen').select('*').order('naam'),
+        supabase.from('vakken').select('*').order('naam'),
+        supabase.from('lesgroepen').select('*'),
+        supabase.from('rooster').select('*'),
+        supabase.from('profielen').select('id,voornaam,achternaam,rol,klas_id,kleur,studie_voorkeur').order('achternaam').order('voornaam'),
+      ])
+      const klassen = check(k) as Klas[]
+      const vakken = check(v) as Vak[]
+      const lesgroepen = check(l) as Lesgroep[]
+      const rooster = check(r) as RoosterSlot[]
+      const profielen = check(p) as Profiel[]
+      const vak = new Map(vakken.map((x) => [x.id, x]))
+      const lesgroep = new Map(lesgroepen.map((x) => [x.id, x]))
+      return {
+        klassen, vakken, lesgroepen, rooster, profielen, vak, lesgroep,
+        klas: new Map(klassen.map((x) => [x.id, x])),
+        profiel: new Map(profielen.map((x) => [x.id, x])),
+        vakVan: (id) => vak.get(lesgroep.get(id)?.vak_id ?? ''),
+      }
+    },
+  })
+}
+
+/* ───────── Wie ben ik, en wiens gegevens tonen we? ───────── */
+export interface Mij {
+  ik: Profiel
+  rol: Rol
+  basis: Basis
+  /** Leerling wiens agenda/punten getoond worden: de leerling zelf of het gekozen kind. */
+  doel: Profiel | null
+  kinderen: Profiel[]
+  kiesKind: (id: string) => void
+  /** Lesgroepen die voor deze gebruiker relevant zijn. */
+  lesgroepIds: string[]
+  /** Mag lesinhoud beheren (leerkracht of directie). */
+  beheert: boolean
+}
+const MijCtx = createContext<Mij | null>(null)
+export const useMij = () => {
+  const m = useContext(MijCtx)
+  if (!m) throw new Error('useMij buiten MijProvider')
+  return m
+}
+
+export function MijProvider({ uid, children, laden, geenProfiel }: {
+  uid: string; children: ReactNode; laden: ReactNode; geenProfiel: ReactNode
+}) {
+  const basis = useBasis()
+  const qc = useQueryClient()
+  const ik = basis.data?.profiel.get(uid)
+  const kids = useQuery({
+    queryKey: ['kinderen', uid],
+    enabled: ik?.rol === 'ouder',
+    queryFn: async () => check(await supabase.from('ouder_kind').select('kind_id').eq('ouder_id', uid)).map((r) => r.kind_id as string),
+  })
+  const [kindId, setKindId] = useState<string | null>(() => {
+    try { return localStorage.getItem('krijt-kind') } catch { return null }
+  })
+
+  // Live: nieuwe berichten
+  useEffect(() => {
+    const ch = supabase
+      .channel('inbox-' + uid)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ontvangers', filter: `ontvanger_id=eq.${uid}` }, () => {
+        qc.invalidateQueries({ queryKey: ['inbox'] })
+      })
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [uid, qc])
+
+  const waarde = useMemo<Mij | null>(() => {
+    const b = basis.data
+    if (!b || !ik) return null
+    const kinderen = (kids.data ?? []).map((id) => b.profiel.get(id)).filter(Boolean) as Profiel[]
+    let doel: Profiel | null = null
+    if (ik.rol === 'leerling') doel = ik
+    if (ik.rol === 'ouder') doel = kinderen.find((k) => k.id === kindId) ?? kinderen[0] ?? null
+    let lesgroepIds: string[] = []
+    if (doel) lesgroepIds = b.lesgroepen.filter((l) => l.klas_id === doel!.klas_id).map((l) => l.id)
+    else if (ik.rol === 'leerkracht') lesgroepIds = b.lesgroepen.filter((l) => l.leerkracht_id === ik.id).map((l) => l.id)
+    else if (ik.rol === 'admin') lesgroepIds = b.lesgroepen.map((l) => l.id)
+    return {
+      ik, rol: ik.rol, basis: b, doel, kinderen, lesgroepIds,
+      beheert: ik.rol === 'leerkracht' || ik.rol === 'admin',
+      kiesKind: (id) => {
+        setKindId(id)
+        try { localStorage.setItem('krijt-kind', id) } catch { /* geen opslag */ }
+      },
+    }
+  }, [basis.data, ik, kids.data, kindId])
+
+  if (basis.isError) return <>{geenProfiel}</>
+  if (basis.isLoading || (ik?.rol === 'ouder' && kids.isLoading)) return <>{laden}</>
+  if (!waarde) return <>{geenProfiel}</>
+  return <MijCtx.Provider value={waarde}>{children}</MijCtx.Provider>
+}
+
+/* ───────── Agenda ───────── */
+export function useItems(van: string, tot: string, lesgroepIds: string[]) {
+  return useQuery({
+    queryKey: ['items', van, tot, lesgroepIds.length, lesgroepIds[0]],
+    enabled: lesgroepIds.length > 0,
+    queryFn: async () =>
+      check(
+        await supabase.from('agenda_items').select('*').in('lesgroep_id', lesgroepIds)
+          .gte('datum', van).lte('datum', tot).order('datum').order('lesuur', { nullsFirst: true }),
+      ) as AgendaItem[],
+  })
+}
+
+export function useStatus(leerlingId?: string | null) {
+  return useQuery({
+    queryKey: ['status', leerlingId],
+    enabled: !!leerlingId,
+    queryFn: async () => {
+      const rows = check(await supabase.from('item_status').select('item_id,leerling_id,klaar').eq('leerling_id', leerlingId!)) as ItemStatus[]
+      return new Set(rows.filter((r) => r.klaar).map((r) => r.item_id))
+    },
+  })
+}
+
+export function useZetKlaar(leerlingId?: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ itemId, klaar }: { itemId: string; klaar: boolean }) => {
+      if (klaar) check(await supabase.from('item_status').upsert({ item_id: itemId, leerling_id: leerlingId, klaar: true }))
+      else check(await supabase.from('item_status').delete().eq('item_id', itemId).eq('leerling_id', leerlingId!))
+    },
+    onMutate: async ({ itemId, klaar }) => {
+      await qc.cancelQueries({ queryKey: ['status', leerlingId] })
+      const vorig = qc.getQueryData<Set<string>>(['status', leerlingId])
+      const nieuw = new Set(vorig)
+      if (klaar) nieuw.add(itemId)
+      else nieuw.delete(itemId)
+      qc.setQueryData(['status', leerlingId], nieuw)
+      return { vorig }
+    },
+    onError: (_e, _v, ctx) => qc.setQueryData(['status', leerlingId], ctx?.vorig),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['status', leerlingId] }),
+  })
+}
+
+/* ───────── Punten ───────── */
+export function useEvaluaties(lesgroepIds: string[], sleutel = 'alle') {
+  return useQuery({
+    queryKey: ['evaluaties', sleutel, lesgroepIds.length, lesgroepIds[0]],
+    enabled: lesgroepIds.length > 0,
+    queryFn: async () =>
+      check(
+        await supabase.from('evaluaties').select('*, scores(evaluatie_id,leerling_id,score,opmerking)')
+          .in('lesgroep_id', lesgroepIds).order('datum', { ascending: false }),
+      ) as Evaluatie[],
+  })
+}
+
+/* ───────── Berichten ───────── */
+export function useInbox() {
+  const { ik } = useMij()
+  return useQuery({
+    queryKey: ['inbox', ik.id],
+    queryFn: async () =>
+      check(
+        await supabase.from('ontvangers')
+          .select('bericht_id,gelezen_op,gearchiveerd,bericht:berichten(*)')
+          .eq('ontvanger_id', ik.id),
+      ) as unknown as InboxRij[],
+    select: (rows) => [...rows].filter((r) => r.bericht).sort((a, b) => b.bericht.created_at.localeCompare(a.bericht.created_at)),
+    refetchInterval: 60_000,
+  })
+}
+export function useOngelezen() {
+  const inbox = useInbox()
+  return (inbox.data ?? []).filter((r) => !r.gelezen_op && !r.gearchiveerd).length
+}
+
+/* ───────── Prikbord, materiaal, planner ───────── */
+export function usePrikbord() {
+  return useQuery({
+    queryKey: ['prikbord'],
+    queryFn: async () =>
+      check(await supabase.from('prikbord').select('*').order('vastgepind', { ascending: false }).order('created_at', { ascending: false })) as Prikbordpost[],
+  })
+}
+
+export function useMaterialen(lesgroepId?: string) {
+  return useQuery({
+    queryKey: ['materialen', lesgroepId],
+    enabled: !!lesgroepId,
+    queryFn: async () =>
+      check(await supabase.from('materialen').select('*').eq('lesgroep_id', lesgroepId!).order('map').order('created_at', { ascending: false })) as Materiaal[],
+  })
+}
+
+export function useSessies(leerlingId?: string | null) {
+  return useQuery({
+    queryKey: ['sessies', leerlingId],
+    enabled: !!leerlingId,
+    queryFn: async () =>
+      check(await supabase.from('studiesessies').select('*').eq('leerling_id', leerlingId!).order('datum')) as Studiesessie[],
+  })
+}

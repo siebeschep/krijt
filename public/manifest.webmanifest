@@ -1,0 +1,11 @@
+{
+  "name": "Krijt",
+  "short_name": "Krijt",
+  "description": "Agenda, punten, berichten en vakken voor je school.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f4f0",
+  "theme_color": "#0f5c4d",
+  "lang": "nl-BE",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,120 @@
+import { addDays, differenceInCalendarDays, format, isValid, parseISO } from 'date-fns'
+import { nlBE } from 'date-fns/locale'
+import type { ItemType, Profiel, Rol } from './types'
+
+export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+
+export const LESUREN: Record<number, [string, string]> = {
+  1: ['08:25', '09:15'],
+  2: ['09:15', '10:05'],
+  3: ['10:20', '11:10'],
+  4: ['11:10', '12:00'],
+  5: ['12:55', '13:45'],
+  6: ['13:45', '14:35'],
+  7: ['14:45', '15:35'],
+  8: ['15:35', '16:25'],
+}
+export const DAGEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag']
+export const DAGEN_KORT = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za']
+
+/** 'yyyy-MM-dd' in lokale tijd (nooit toISOString). */
+export const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+export const vandaag = () => iso(new Date())
+/** Lokale datum uit 'yyyy-MM-dd'. */
+export const datum = (s: string) => {
+  const d = parseISO(s)
+  return isValid(d) ? d : new Date()
+}
+export const plusDagen = (s: string, n: number) => iso(addDays(datum(s), n))
+export const fmt = (d: Date | string, f: string) => format(typeof d === 'string' ? datum(d) : d, f, { locale: nlBE })
+
+/** 'Vandaag', 'Morgen', 'Gisteren' of 'donderdag 10 december'. */
+export function dagLabel(s: string, kort = false) {
+  const n = differenceInCalendarDays(datum(s), new Date())
+  if (n === 0) return 'Vandaag'
+  if (n === 1) return 'Morgen'
+  if (n === -1) return 'Gisteren'
+  return kort ? fmt(s, 'EEE d MMM') : fmt(s, 'EEEE d MMMM')
+}
+export const dagenTot = (s: string) => differenceInCalendarDays(datum(s), new Date())
+
+export function relTijd(ts: string) {
+  const d = new Date(ts)
+  const n = differenceInCalendarDays(new Date(), d)
+  if (n === 0) return format(d, 'HH:mm')
+  if (n === 1) return 'gisteren'
+  if (n < 7) return format(d, 'EEEE', { locale: nlBE })
+  return format(d, 'd MMM', { locale: nlBE })
+}
+
+export const naam = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) => (p ? `${p.voornaam} ${p.achternaam}`.trim() : 'Onbekend')
+export const initialen = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) =>
+  p ? `${p.voornaam[0] ?? ''}${p.achternaam.split(' ').pop()?.[0] ?? ''}`.toUpperCase() : '?'
+
+export const ROL_LABEL: Record<Rol, string> = { leerling: 'Leerling', leerkracht: 'Leerkracht', ouder: 'Ouder', admin: 'Directie' }
+
+export const TYPE_META: Record<ItemType, { label: string; kleur: string; zacht: string }> = {
+  toets: { label: 'Toets', kleur: 'var(--rood)', zacht: 'var(--rood-soft)' },
+  taak: { label: 'Taak', kleur: 'var(--bord)', zacht: 'var(--bord-soft)' },
+  meebrengen: { label: 'Meebrengen', kleur: 'var(--oranje)', zacht: 'color-mix(in srgb, var(--krijt) 30%, transparent)' },
+  info: { label: 'Info', kleur: 'var(--muted)', zacht: 'var(--surface-2)' },
+}
+
+export function pctKleur(p: number | null) {
+  if (p == null) return 'var(--muted)'
+  if (p < 50) return 'var(--rood)'
+  if (p < 60) return 'var(--oranje)'
+  return 'var(--bord)'
+}
+export const afronden = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d
+export const komma = (n: number | null | undefined, d = 1) =>
+  n == null || Number.isNaN(n) ? '–' : afronden(n, d).toLocaleString('nl-BE', { maximumFractionDigits: d })
+
+export function minutenTekst(m: number) {
+  if (m < 60) return `${m} min`
+  const u = Math.floor(m / 60)
+  const r = m % 60
+  return r ? `${u} u ${r}` : `${u} u`
+}
+
+function esc(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+/** Kleine, veilige markdown: ## titels, - lijsten, 1. lijsten, **vet**, links. */
+export function markdown(src: string) {
+  const out: string[] = []
+  let lijst: 'ul' | 'ol' | null = null
+  const sluit = () => { if (lijst) { out.push(`</${lijst}>`); lijst = null } }
+  const inline = (t: string) =>
+    esc(t)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="underline text-bord">$1</a>')
+  for (const raw of src.split('\n')) {
+    const l = raw.trimEnd()
+    let m: RegExpMatchArray | null
+    if ((m = l.match(/^#{1,3}\s+(.*)/))) { sluit(); out.push(`<h2>${inline(m[1])}</h2>`) }
+    else if ((m = l.match(/^\s*[-•]\s+(.*)/))) { if (lijst !== 'ul') { sluit(); out.push('<ul>'); lijst = 'ul' } out.push(`<li>${inline(m[1])}</li>`) }
+    else if ((m = l.match(/^\s*\d+\.\s+(.*)/))) { if (lijst !== 'ol') { sluit(); out.push('<ol>'); lijst = 'ol' } out.push(`<li>${inline(m[1])}</li>`) }
+    else if (!l.trim()) { sluit() }
+    else { sluit(); out.push(`<p>${inline(l)}</p>`) }
+  }
+  sluit()
+  return out.join('')
+}
+
+export function groet() {
+  const u = new Date().getHours()
+  return u < 6 ? 'Goeienacht' : u < 12 ? 'Goeiemorgen' : u < 18 ? 'Goeiemiddag' : 'Goeienavond'
+}
+
+/** Huidig lesuur (of null) op basis van de klok. */
+export function huidigLesuur(now = new Date()) {
+  const hm = format(now, 'HH:mm')
+  for (const [u, [b, e]] of Object.entries(LESUREN)) if (hm >= b && hm < e) return Number(u)
+  return null
+}
+
+export const ISO_WEEKDAG = (s: string) => {
+  const d = datum(s).getDay()
+  return d === 0 ? 7 : d
+}

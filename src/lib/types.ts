@@ -1,0 +1,88 @@
+export type Rol = 'leerling' | 'leerkracht' | 'ouder' | 'admin'
+export type ItemType = 'taak' | 'toets' | 'meebrengen' | 'info'
+
+export interface Profiel {
+  id: string
+  voornaam: string
+  achternaam: string
+  rol: Rol
+  klas_id: string | null
+  kleur: string
+  studie_voorkeur: Record<string, number>
+}
+export interface Klas { id: string; naam: string; richting: string | null }
+export interface Vak { id: string; naam: string; kort: string; kleur: string }
+export interface Lesgroep { id: string; vak_id: string; klas_id: string; leerkracht_id: string | null }
+export interface RoosterSlot { id: string; lesgroep_id: string; weekdag: number; lesuur: number; lokaal: string | null }
+
+export interface AgendaItem {
+  id: string
+  lesgroep_id: string
+  type: ItemType
+  titel: string
+  beschrijving: string | null
+  datum: string
+  lesuur: number | null
+  studietijd: number | null
+  auteur_id: string | null
+  created_at: string
+}
+export interface ItemStatus { item_id: string; leerling_id: string; klaar: boolean }
+
+export interface Score { evaluatie_id: string; leerling_id: string; score: number | null; opmerking: string | null }
+export interface Evaluatie {
+  id: string
+  lesgroep_id: string
+  titel: string
+  datum: string
+  max_score: number
+  periode: string
+  gepubliceerd: boolean
+  scores: Score[]
+}
+
+export interface Bericht {
+  id: string
+  afzender_id: string
+  onderwerp: string
+  inhoud: string
+  antwoord_op: string | null
+  draad_id: string
+  created_at: string
+}
+export interface InboxRij {
+  bericht_id: string
+  gelezen_op: string | null
+  gearchiveerd: boolean
+  bericht: Bericht
+}
+
+export interface Materiaal {
+  id: string
+  lesgroep_id: string
+  map: string
+  titel: string
+  type: 'bestand' | 'link' | 'notitie'
+  url: string | null
+  pad: string | null
+  inhoud: string | null
+  auteur_id: string | null
+  created_at: string
+}
+export interface Prikbordpost {
+  id: string
+  titel: string
+  inhoud: string
+  doelgroep: Rol[]
+  vastgepind: boolean
+  auteur_id: string | null
+  created_at: string
+}
+export interface Studiesessie {
+  id: string
+  leerling_id: string
+  item_id: string | null
+  datum: string
+  minuten: number
+  klaar: boolean
+}
