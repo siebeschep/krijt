@@ -17,14 +17,17 @@ Een schoolplatform voor leerlingen, ouders, leerkrachten en directie: agenda, ta
 
 Sneller dan Smartschool: zoeken en springen met **Ctrl K**, menu met toetsen **1–8**, punten ingeven met **Enter** naar de volgende leerling, en nieuwe taken krijgen automatisch de datum en het lesuur van de volgende les.
 
-## Demo
+## Twee gescheiden omgevingen
 
-Alle demo-accounts hebben wachtwoord `krijt2026`:
+| | Demo | School (productie) |
+|---|---|---|
+| Website | krijt-school.netlify.app | krijt-app.netlify.app (nog te koppelen) |
+| Database | Supabase-project `krijt` | Supabase-project `krijt-productie` |
+| Gegevens | fictieve demo-school | leeg, enkel een eerste directie-account |
+| Demo-knoppen | ja (`VITE_DEMO` niet gezet) | nee (`VITE_DEMO=0`) |
 
-- `leerling@krijt.test` – Mila, 5WEWI
-- `ouder@krijt.test` – Koen, ouder van Mila en Vic
-- `leerkracht@krijt.test` – An De Smet, wiskunde
-- `admin@krijt.test` – Pieter Mertens, directie
+De demo-accounts bestaan alleen in de demo-database en kunnen dus nooit aan echte schooldata.
+Het schema voor een nieuwe omgeving staat in `supabase/schema.sql`, de functie voor accountbeheer in `supabase/functions/gebruikers`.
 
 ## Techniek
 
@@ -41,8 +44,14 @@ npm install
 npm run dev
 ```
 
-De Supabase-URL en publishable key staan als standaard in `src/lib/supabase.ts`. Wil je een ander project gebruiken, zet dan `VITE_SUPABASE_URL` en `VITE_SUPABASE_KEY` in een `.env`-bestand (zie `.env.example`).
+Zonder instellingen gebruikt de app de demo-database. Voor een andere omgeving zet je `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` en `VITE_DEMO=0` in een `.env`-bestand of in de omgevingsvariabelen van Netlify (zie `.env.example`).
 
 ## Online zetten
 
-Importeer deze repo op [vercel.com/new](https://vercel.com/new). Vercel herkent Vite automatisch; er zijn geen extra instellingen nodig. `vercel.json` zorgt dat alle pagina's werken bij herladen.
+Netlify bouwt automatisch bij elke push naar `main` (instellingen in `netlify.toml`).
+
+## Toegankelijkheid en kwaliteit
+
+- Toetsenbord: sneltoets Ctrl K (zoeken), 1–8 (menu), Esc sluit vensters en de focus keert terug.
+- Labels, foutmeldingen en statusmeldingen worden door schermlezers voorgelezen; status nooit alleen met kleur.
+- Afgeschermde portal: `noindex` en `robots.txt`.

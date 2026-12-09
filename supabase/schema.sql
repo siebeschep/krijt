@@ -1,0 +1,423 @@
+-- Krijt – volledig databaseschema voor een NIEUWE, lege omgeving (zonder demogegevens).
+-- Voer dit één keer uit in de SQL-editor van een nieuw Supabase-project.
+
+create type public.rol as enum ('leerling','leerkracht','ouder','admin');
+create type public.item_type as enum ('taak','toets','meebrengen','info');
+create type public.materiaal_type as enum ('bestand','link','notitie');
+create type public.wijziging_soort as enum ('vervalt','wijziging','extra');
+
+create table public.klassen (
+  id uuid primary key default gen_random_uuid(),
+  naam text not null unique,
+  richting text,
+  created_at timestamptz not null default now()
+);
+
+create table public.profielen (
+  id uuid primary key references auth.users(id) on delete cascade,
+  voornaam text not null,
+  achternaam text not null,
+  rol public.rol not null,
+  klas_id uuid references public.klassen(id) on delete set null,
+  kleur text not null default '#0f5c4d',
+  studie_voorkeur jsonb not null default '{"1":90,"2":90,"3":120,"4":90,"5":60,"6":180,"0":150}',
+  created_at timestamptz not null default now()
+);
+create index on public.profielen(klas_id);
+
+create table public.ouder_kind (
+  ouder_id uuid not null references public.profielen(id) on delete cascade,
+  kind_id uuid not null references public.profielen(id) on delete cascade,
+  primary key (ouder_id, kind_id)
+);
+create index on public.ouder_kind(kind_id);
+
+create table public.vakken (
+  id uuid primary key default gen_random_uuid(),
+  naam text not null unique,
+  kort text not null,
+  kleur text not null default '#0e6b5c'
+);
+
+create table public.lesgroepen (
+  id uuid primary key default gen_random_uuid(),
+  vak_id uuid not null references public.vakken(id) on delete cascade,
+  klas_id uuid not null references public.klassen(id) on delete cascade,
+  leerkracht_id uuid references public.profielen(id) on delete set null,
+  unique (vak_id, klas_id)
+);
+create index on public.lesgroepen(klas_id);
+create index on public.lesgroepen(leerkracht_id);
+
+create table public.lesuren (
+  nummer smallint primary key check (nummer between 1 and 12),
+  begin time not null,
+  einde time not null,
+  check (einde > begin)
+);
+insert into public.lesuren values
+ (1,'08:25','09:15'),(2,'09:15','10:05'),(3,'10:20','11:10'),(4,'11:10','12:00'),
+ (5,'12:55','13:45'),(6,'13:45','14:35'),(7,'14:45','15:35'),(8,'15:35','16:25');
+
+create table public.rooster (
+  id uuid primary key default gen_random_uuid(),
+  lesgroep_id uuid not null references public.lesgroepen(id) on delete cascade,
+  weekdag smallint not null check (weekdag between 1 and 5),
+  lesuur smallint not null constraint rooster_lesuur_check check (lesuur between 1 and 12),
+  lokaal text
+);
+create index on public.rooster(lesgroep_id);
+
+create table public.roosterwijzigingen (
+  id uuid primary key default gen_random_uuid(),
+  datum date not null,
+  lesgroep_id uuid not null references public.lesgroepen(id) on delete cascade,
+  lesuur smallint not null check (lesuur between 1 and 12),
+  soort public.wijziging_soort not null,
+  lokaal text,
+  vervanger_id uuid references public.profielen(id) on delete set null,
+  opmerking text check (length(opmerking) <= 300),
+  auteur_id uuid references public.profielen(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now(),
+  unique (datum, lesgroep_id, lesuur)
+);
+create index on public.roosterwijzigingen(datum);
+create index on public.roosterwijzigingen(lesgroep_id);
+create index on public.roosterwijzigingen(vervanger_id);
+create index on public.roosterwijzigingen(auteur_id);
+
+create table public.agenda_items (
+  id uuid primary key default gen_random_uuid(),
+  lesgroep_id uuid not null references public.lesgroepen(id) on delete cascade,
+  type public.item_type not null,
+  titel text not null check (length(titel) between 1 and 200),
+  beschrijving text,
+  datum date not null,
+  lesuur smallint constraint agenda_items_lesuur_check check (lesuur between 1 and 12),
+  studietijd integer check (studietijd between 0 and 2000),
+  auteur_id uuid references public.profielen(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index on public.agenda_items(lesgroep_id, datum);
+create index on public.agenda_items(datum);
+create index on public.agenda_items(auteur_id);
+
+create table public.item_status (
+  item_id uuid not null references public.agenda_items(id) on delete cascade,
+  leerling_id uuid not null references public.profielen(id) on delete cascade default auth.uid(),
+  klaar boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (item_id, leerling_id)
+);
+create index on public.item_status(leerling_id);
+
+create table public.evaluaties (
+  id uuid primary key default gen_random_uuid(),
+  lesgroep_id uuid not null references public.lesgroepen(id) on delete cascade,
+  titel text not null check (length(titel) between 1 and 200),
+  datum date not null default current_date,
+  max_score numeric not null default 20 check (max_score > 0),
+  periode text not null default 'DW1',
+  gepubliceerd boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index on public.evaluaties(lesgroep_id);
+
+create table public.scores (
+  evaluatie_id uuid not null references public.evaluaties(id) on delete cascade,
+  leerling_id uuid not null references public.profielen(id) on delete cascade,
+  score numeric check (score >= 0),
+  opmerking text,
+  updated_at timestamptz not null default now(),
+  primary key (evaluatie_id, leerling_id)
+);
+create index on public.scores(leerling_id);
+
+create table public.berichten (
+  id uuid primary key default gen_random_uuid(),
+  afzender_id uuid not null references public.profielen(id) on delete cascade,
+  onderwerp text not null check (length(onderwerp) between 1 and 200),
+  inhoud text not null check (length(inhoud) between 1 and 20000),
+  antwoord_op uuid references public.berichten(id) on delete set null,
+  draad_id uuid not null,
+  created_at timestamptz not null default now()
+);
+create index on public.berichten(afzender_id);
+create index on public.berichten(draad_id);
+create index on public.berichten(antwoord_op);
+
+create table public.ontvangers (
+  bericht_id uuid not null references public.berichten(id) on delete cascade,
+  ontvanger_id uuid not null references public.profielen(id) on delete cascade,
+  gelezen_op timestamptz,
+  gearchiveerd boolean not null default false,
+  primary key (bericht_id, ontvanger_id)
+);
+create index on public.ontvangers(ontvanger_id);
+
+create table public.materialen (
+  id uuid primary key default gen_random_uuid(),
+  lesgroep_id uuid not null references public.lesgroepen(id) on delete cascade,
+  map text not null default 'Algemeen',
+  titel text not null check (length(titel) between 1 and 200),
+  type public.materiaal_type not null,
+  url text,
+  pad text,
+  inhoud text,
+  auteur_id uuid references public.profielen(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index on public.materialen(lesgroep_id);
+create index on public.materialen(auteur_id);
+
+create table public.prikbord (
+  id uuid primary key default gen_random_uuid(),
+  titel text not null,
+  inhoud text not null,
+  doelgroep public.rol[] not null default '{leerling,leerkracht,ouder,admin}',
+  vastgepind boolean not null default false,
+  auteur_id uuid references public.profielen(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index on public.prikbord(auteur_id);
+
+create table public.studiesessies (
+  id uuid primary key default gen_random_uuid(),
+  leerling_id uuid not null references public.profielen(id) on delete cascade default auth.uid(),
+  item_id uuid references public.agenda_items(id) on delete cascade,
+  datum date not null,
+  minuten integer not null check (minuten between 5 and 600),
+  klaar boolean not null default false
+);
+create index on public.studiesessies(leerling_id, datum);
+create index on public.studiesessies(item_id);
+
+-- ===== Hulpfuncties =====
+create or replace function public.mijn_rol() returns public.rol
+language sql stable security definer set search_path = '' as $$
+  select rol from public.profielen where id = (select auth.uid())
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select rol = 'admin' from public.profielen where id = (select auth.uid())), false)
+$$;
+
+create or replace function public.geeft_les(lg uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_admin() or exists (
+    select 1 from public.lesgroepen where id = lg and leerkracht_id = (select auth.uid()))
+$$;
+
+create or replace function public.mijn_klassen() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select klas_id from public.profielen where id = (select auth.uid()) and klas_id is not null
+  union
+  select p.klas_id from public.ouder_kind ok join public.profielen p on p.id = ok.kind_id
+   where ok.ouder_id = (select auth.uid()) and p.klas_id is not null
+$$;
+
+create or replace function public.lesgroep_zichtbaar(lg uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.geeft_les(lg) or exists (
+    select 1 from public.lesgroepen l where l.id = lg and l.klas_id in (select public.mijn_klassen()))
+$$;
+
+create or replace function public.is_eigen_of_kind(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p = (select auth.uid())
+      or exists (select 1 from public.ouder_kind where ouder_id = (select auth.uid()) and kind_id = p)
+      or public.is_admin()
+$$;
+
+create or replace function public.is_afzender(b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.berichten where id = b and afzender_id = (select auth.uid()))
+$$;
+
+create or replace function public.is_ontvanger(b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.ontvangers where bericht_id = b and ontvanger_id = (select auth.uid()))
+$$;
+
+create or replace function public.mag_draad_zien(d uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.berichten b
+    where b.draad_id = d and (b.afzender_id = (select auth.uid())
+       or exists (select 1 from public.ontvangers o where o.bericht_id = b.id and o.ontvanger_id = (select auth.uid()))))
+$$;
+
+create or replace function public.pad_lesgroep(p text) returns uuid
+language plpgsql immutable set search_path = '' as $$
+begin
+  return split_part(p, '/', 1)::uuid;
+exception when others then
+  return null;
+end $$;
+
+-- Bericht versturen (atomair)
+create or replace function public.stuur_bericht(p_ontvangers uuid[], p_onderwerp text, p_inhoud text, p_antwoord_op uuid default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := gen_random_uuid(); v_draad uuid;
+begin
+  if public.mijn_rol() is null then raise exception 'Geen toegang'; end if;
+  if p_antwoord_op is not null then
+    if not (public.is_afzender(p_antwoord_op) or public.is_ontvanger(p_antwoord_op)) then
+      raise exception 'Geen toegang tot dit bericht';
+    end if;
+    select draad_id into v_draad from public.berichten where id = p_antwoord_op;
+  end if;
+  if coalesce(array_length(p_ontvangers, 1), 0) = 0 then raise exception 'Kies minstens één ontvanger'; end if;
+  insert into public.berichten (id, afzender_id, onderwerp, inhoud, antwoord_op, draad_id)
+  values (v_id, (select auth.uid()), p_onderwerp, p_inhoud, p_antwoord_op, coalesce(v_draad, v_id));
+  insert into public.ontvangers (bericht_id, ontvanger_id)
+  select v_id, x from unnest(p_ontvangers) as x
+   where x <> (select auth.uid()) and exists (select 1 from public.profielen where id = x)
+  on conflict do nothing;
+  return v_id;
+end $$;
+
+-- Nieuw profiel bij nieuwe gebruiker (rol enkel via app_metadata = door de directie)
+create or replace function public.nieuw_profiel() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.raw_app_meta_data ? 'rol' then
+    insert into public.profielen (id, voornaam, achternaam, rol, klas_id)
+    values (
+      new.id,
+      coalesce(new.raw_user_meta_data->>'voornaam', split_part(new.email, '@', 1)),
+      coalesce(new.raw_user_meta_data->>'achternaam', ''),
+      (new.raw_app_meta_data->>'rol')::public.rol,
+      nullif(new.raw_app_meta_data->>'klas_id', '')::uuid
+    ) on conflict (id) do nothing;
+  end if;
+  return new;
+end $$;
+create trigger op_nieuwe_gebruiker after insert on auth.users
+  for each row execute function public.nieuw_profiel();
+
+-- Rechten op functies: niet publiek, wel voor aangemelde gebruikers (nodig voor RLS)
+revoke execute on function public.nieuw_profiel() from public, anon, authenticated;
+do $$
+declare f text;
+begin
+  foreach f in array array['public.mijn_rol()','public.is_admin()','public.geeft_les(uuid)','public.mijn_klassen()','public.lesgroep_zichtbaar(uuid)',
+    'public.is_eigen_of_kind(uuid)','public.is_afzender(uuid)','public.is_ontvanger(uuid)','public.mag_draad_zien(uuid)',
+    'public.stuur_bericht(uuid[], text, text, uuid)','public.pad_lesgroep(text)'] loop
+    execute format('revoke execute on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+alter default privileges in schema public revoke execute on functions from public, anon;
+
+-- ===== Row Level Security =====
+alter table public.klassen enable row level security;
+alter table public.profielen enable row level security;
+alter table public.ouder_kind enable row level security;
+alter table public.vakken enable row level security;
+alter table public.lesgroepen enable row level security;
+alter table public.lesuren enable row level security;
+alter table public.rooster enable row level security;
+alter table public.roosterwijzigingen enable row level security;
+alter table public.agenda_items enable row level security;
+alter table public.item_status enable row level security;
+alter table public.evaluaties enable row level security;
+alter table public.scores enable row level security;
+alter table public.berichten enable row level security;
+alter table public.ontvangers enable row level security;
+alter table public.materialen enable row level security;
+alter table public.prikbord enable row level security;
+alter table public.studiesessies enable row level security;
+
+create policy "lezen" on public.klassen for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.klassen for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "lezen" on public.vakken for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.vakken for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "lezen" on public.lesgroepen for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.lesgroepen for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "lezen" on public.lesuren for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.lesuren for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "lezen" on public.rooster for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.rooster for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "lezen" on public.roosterwijzigingen for select to authenticated using (public.mijn_rol() is not null);
+create policy "admin" on public.roosterwijzigingen for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "lezen" on public.profielen for select to authenticated using (public.mijn_rol() is not null);
+create policy "eigen profiel" on public.profielen for update to authenticated
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
+revoke update on public.profielen from authenticated;
+grant update (voornaam, achternaam, kleur, studie_voorkeur) on public.profielen to authenticated;
+revoke insert, delete on public.profielen from authenticated;
+
+create policy "lezen" on public.ouder_kind for select to authenticated using (
+  ouder_id = (select auth.uid()) or kind_id = (select auth.uid())
+  or public.mijn_rol() in ('leerkracht','admin'));
+create policy "admin" on public.ouder_kind for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "lezen" on public.agenda_items for select to authenticated using (public.lesgroep_zichtbaar(lesgroep_id));
+create policy "leerkracht maakt" on public.agenda_items for insert to authenticated with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wijzigt" on public.agenda_items for update to authenticated using (public.geeft_les(lesgroep_id)) with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wist" on public.agenda_items for delete to authenticated using (public.geeft_les(lesgroep_id));
+
+create policy "lezen" on public.item_status for select to authenticated using (
+  public.is_eigen_of_kind(leerling_id)
+  or exists (select 1 from public.agenda_items a where a.id = item_id and public.geeft_les(a.lesgroep_id)));
+create policy "eigen status" on public.item_status for insert to authenticated with check (leerling_id = (select auth.uid()));
+create policy "eigen status wijzigen" on public.item_status for update to authenticated using (leerling_id = (select auth.uid())) with check (leerling_id = (select auth.uid()));
+create policy "eigen status wissen" on public.item_status for delete to authenticated using (leerling_id = (select auth.uid()));
+
+create policy "lezen" on public.evaluaties for select to authenticated using (
+  public.geeft_les(lesgroep_id) or (gepubliceerd and public.lesgroep_zichtbaar(lesgroep_id)));
+create policy "leerkracht maakt" on public.evaluaties for insert to authenticated with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wijzigt" on public.evaluaties for update to authenticated using (public.geeft_les(lesgroep_id)) with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wist" on public.evaluaties for delete to authenticated using (public.geeft_les(lesgroep_id));
+
+create policy "lezen" on public.scores for select to authenticated using (
+  exists (select 1 from public.evaluaties e where e.id = evaluatie_id
+          and (public.geeft_les(e.lesgroep_id) or (e.gepubliceerd and public.is_eigen_of_kind(leerling_id)))));
+create policy "leerkracht maakt" on public.scores for insert to authenticated with check (
+  exists (select 1 from public.evaluaties e where e.id = evaluatie_id and public.geeft_les(e.lesgroep_id)));
+create policy "leerkracht wijzigt" on public.scores for update to authenticated using (
+  exists (select 1 from public.evaluaties e where e.id = evaluatie_id and public.geeft_les(e.lesgroep_id)))
+  with check (exists (select 1 from public.evaluaties e where e.id = evaluatie_id and public.geeft_les(e.lesgroep_id)));
+create policy "leerkracht wist" on public.scores for delete to authenticated using (
+  exists (select 1 from public.evaluaties e where e.id = evaluatie_id and public.geeft_les(e.lesgroep_id)));
+
+create policy "lezen" on public.berichten for select to authenticated using (
+  afzender_id = (select auth.uid()) or public.is_ontvanger(id) or public.mag_draad_zien(draad_id));
+create policy "lezen" on public.ontvangers for select to authenticated using (
+  ontvanger_id = (select auth.uid()) or public.is_afzender(bericht_id));
+create policy "eigen markeren" on public.ontvangers for update to authenticated
+  using (ontvanger_id = (select auth.uid())) with check (ontvanger_id = (select auth.uid()));
+revoke insert, update, delete on public.berichten from authenticated;
+revoke insert, update, delete on public.ontvangers from authenticated;
+grant update (gelezen_op, gearchiveerd) on public.ontvangers to authenticated;
+
+create policy "lezen" on public.materialen for select to authenticated using (public.lesgroep_zichtbaar(lesgroep_id));
+create policy "leerkracht maakt" on public.materialen for insert to authenticated with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wijzigt" on public.materialen for update to authenticated using (public.geeft_les(lesgroep_id)) with check (public.geeft_les(lesgroep_id));
+create policy "leerkracht wist" on public.materialen for delete to authenticated using (public.geeft_les(lesgroep_id));
+
+create policy "lezen" on public.prikbord for select to authenticated using (
+  public.is_admin() or public.mijn_rol() = any (doelgroep));
+create policy "admin" on public.prikbord for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "lezen" on public.studiesessies for select to authenticated using (public.is_eigen_of_kind(leerling_id));
+create policy "eigen maken" on public.studiesessies for insert to authenticated with check (leerling_id = (select auth.uid()));
+create policy "eigen wijzigen" on public.studiesessies for update to authenticated using (leerling_id = (select auth.uid())) with check (leerling_id = (select auth.uid()));
+create policy "eigen wissen" on public.studiesessies for delete to authenticated using (leerling_id = (select auth.uid()));
+
+-- ===== Bestanden =====
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('materialen', 'materialen', false, 52428800)
+on conflict (id) do nothing;
+create policy "materiaal lezen" on storage.objects for select to authenticated
+  using (bucket_id = 'materialen' and public.lesgroep_zichtbaar(public.pad_lesgroep(name)));
+create policy "materiaal uploaden" on storage.objects for insert to authenticated
+  with check (bucket_id = 'materialen' and public.geeft_les(public.pad_lesgroep(name)));
+create policy "materiaal wissen" on storage.objects for delete to authenticated
+  using (bucket_id = 'materialen' and public.geeft_les(public.pad_lesgroep(name)));
+
+-- ===== Realtime voor nieuwe berichten =====
+alter publication supabase_realtime add table public.ontvangers;

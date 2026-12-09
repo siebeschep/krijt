@@ -5,7 +5,7 @@ import { useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, use
 import { lessenOpDag } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { LesStatus, wijzigingTekst } from '../components/Rooster'
-import { cn, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
+import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Avatar, Kaart, Knop, Laden, Leeg, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
 
@@ -42,7 +42,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
             <VakBlok vak={vak} />
             <div className="min-w-0 flex-1">
               <p className={cn('truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
-              <p className="truncate text-xs text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : pNaam(l.leerkracht_id ?? '')} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
+              <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : pNaam(l.leerkracht_id ?? '')} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
             </div>
             <div className="flex shrink-0 gap-1">
               <LesStatus les={l} />
@@ -92,7 +92,7 @@ function BerichtenKaart() {
                     <p className={cn('truncate text-sm', !r.gelezen_op ? 'font-semibold' : 'font-medium')}>{r.bericht.onderwerp}</p>
                     <p className="truncate text-xs text-muted">{naam(van)} · {relTijd(r.bericht.created_at)}</p>
                   </div>
-                  {!r.gelezen_op && <span className="size-2 rounded-full bg-rood" aria-label="Ongelezen" />}
+                  {!r.gelezen_op && <span className="shrink-0 rounded-md bg-rood-soft px-1.5 py-0.5 text-[11px] font-semibold text-rood">Nieuw</span>}
                 </Link>
               </li>
             )
@@ -103,7 +103,7 @@ function BerichtenKaart() {
   )
 }
 
-function KomtEraan({ items, klaar, open, leeg }: { items: AgendaItem[]; klaar?: Set<string>; open: (i: AgendaItem) => void; leeg: string }) {
+function KomtEraan({ items, klaar, open, leeg, totaal, meerLink }: { items: AgendaItem[]; klaar?: Set<string>; open: (i: AgendaItem) => void; leeg: string; totaal: number; meerLink: string }) {
   const dagen = useMemo(() => {
     const m = new Map<string, AgendaItem[]>()
     for (const i of items) m.set(i.datum, [...(m.get(i.datum) ?? []), i])
@@ -118,6 +118,11 @@ function KomtEraan({ items, klaar, open, leeg }: { items: AgendaItem[]; klaar?: 
           {lijst.map((i) => <ItemRij key={i.id} item={i} klaar={klaar?.has(i.id)} open={open} />)}
         </div>
       ))}
+      {totaal > items.length && (
+        <Link to={meerLink} className="flex items-center justify-center gap-1.5 rounded-xl bg-surface-2 py-2.5 text-sm font-medium text-bord">
+          Nog {totaal - items.length} {totaal - items.length === 1 ? 'item' : 'items'} deze week <ArrowRight className="size-3.5" />
+        </Link>
+      )}
     </div>
   )
 }
@@ -148,6 +153,25 @@ export function Vandaag() {
   }, [evals.data, doel])
 
   const ongepubliceerd = beheert ? (evals.data ?? []).filter((e) => !e.gepubliceerd).length : 0
+  const inbox = useInbox()
+  const ongelezen = (inbox.data ?? []).filter((r) => !r.gelezen_op && !r.gearchiveerd).length
+  const morgen = plusDagen(vandaag(), 1)
+  const voorMorgen = komend.filter((i) => i.datum <= morgen && i.datum >= vandaag() && (i.type === 'taak' || i.type === 'meebrengen')).length
+  const volgendeToets = komend.find((i) => i.type === 'toets')
+  const wijz = useWijzigingen(vandaag(), morgen)
+  const wijzigingen = lessenOpDag(vandaag(), lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined)
+    .concat(lessenOpDag(morgen, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? ik.id : undefined))
+    .filter((l) => l.status !== 'normaal').length
+  const kort: { label: string; waarde: string; naar: string; dringend?: boolean }[] = rol === 'admin' ? [] : doel ? [
+    { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Niets', naar: '/taken', dringend: voorMorgen > 0 },
+    { label: 'Volgende toets', waarde: volgendeToets ? `${basis.vakVan(volgendeToets.lesgroep_id)?.naam ?? ''} · ${dagLabel(volgendeToets.datum, true).toLowerCase()}` : 'Geen', naar: '/taken', dringend: !!volgendeToets && dagenTot(volgendeToets.datum) <= 2 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? `${wijzigingen} vandaag/morgen` : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
+  ] : [
+    { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Niets', naar: '/punten', dringend: ongepubliceerd > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? `${wijzigingen} vandaag/morgen` : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
+  ]
   const telRol = (r: string) => basis.profielen.filter((p) => p.rol === r).length
 
   return (
@@ -163,14 +187,32 @@ export function Vandaag() {
         )}
       />
 
+      {kort.length > 0 && (
+        <section aria-label="In het kort" className={cn('mb-4 grid grid-cols-2 gap-2 sm:gap-3', kort.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+          {kort.map((k) => (
+            <Link key={k.label} to={k.naar} className={cn('rounded-2xl border bg-surface p-3 transition-colors hover:border-bord md:p-4', k.dringend ? 'border-oranje/50' : 'border-line')}>
+              <span className="block text-xs text-muted">{k.label}</span>
+              <span className={cn('mt-0.5 block text-[15px] leading-snug font-semibold break-words', k.dringend && 'text-oranje')}>{k.waarde}</span>
+            </Link>
+          ))}
+        </section>
+      )}
+
       {rol === 'admin' && (
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {[['Leerlingen', telRol('leerling')], ['Leerkrachten', telRol('leerkracht')], ['Ouders', telRol('ouder')], ['Klassen', basis.klassen.length]].map(([l, n]) => (
-            <div key={l} className="rounded-2xl border border-line bg-surface p-4">
-              <p className="text-sm text-muted">{l}</p>
-              <p className="mt-1 text-[32px] leading-none font-semibold num">{n}</p>
-            </div>
+            <Link key={l} to="/beheer" className="rounded-2xl border border-line bg-surface p-4 hover:border-bord">
+              <span className="block text-sm text-muted">{l}</span>
+              <span className="mt-1 block text-[32px] leading-none font-semibold num">{n}</span>
+            </Link>
           ))}
+        </div>
+      )}
+      {rol === 'admin' && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Link to="/beheer"><Knop variant="rand">Gebruikers beheren</Knop></Link>
+          <Link to="/beheer#rooster"><Knop variant="rand">Lessenrooster</Knop></Link>
+          <Link to="/agenda"><Knop variant="rand">Roosterwijziging voor vandaag</Knop></Link>
         </div>
       )}
 
@@ -184,7 +226,7 @@ export function Vandaag() {
           )}
           <Kaart titel={beheert ? 'Komende taken en toetsen' : 'Komt eraan'}
             actie={<Link to={doel ? '/taken' : '/agenda'} className="inline-flex items-center gap-1 text-sm font-medium text-bord">Alles <ArrowRight className="size-3.5" /></Link>}>
-            {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, 12)} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
+            {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, 7)} totaal={komend.length} meerLink={doel ? '/taken' : '/agenda'} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
           </Kaart>
         </div>
 
@@ -200,7 +242,7 @@ export function Vandaag() {
                       <li key={s.id} className={cn('flex items-center gap-3', s.klaar && 'opacity-50')}>
                         <VakBlok vak={vak} />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{it?.titel ?? 'Studeren'}</span>
-                        <span className="text-sm text-muted num">{minutenTekst(s.minuten)}</span>
+                        <span className="text-sm text-muted num">{minutenTekst(s.minuten)}{s.klaar ? ' · afgewerkt' : ''}</span>
                       </li>
                     )
                   })}
@@ -225,7 +267,7 @@ export function Vandaag() {
                       <li key={p.id} className="flex items-center gap-3">
                         <VakBlok vak={basis.vakVan(p.lg)} />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.titel}</span>
-                        <span className="text-sm font-semibold num" style={{ color: pctKleur(pct) }}>{komma(p.score)}/{komma(p.max, 0)}</span>
+                        <span className="text-sm font-semibold num" style={{ color: pctKleur(pct) }}>{komma(p.score)}/{komma(p.max, 0)}{pct < 50 && <span className="ml-1 text-xs">· tekort</span>}</span>
                       </li>
                     )
                   })}

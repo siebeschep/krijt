@@ -21,7 +21,13 @@ export function Zoeker({ open, sluit }: { open: boolean; sluit: () => void }) {
   const invoer = useRef<HTMLInputElement>(null)
   const items = useItems(vandaag(), plusDagen(vandaag(), 60), open ? lesgroepIds : [])
 
-  useEffect(() => { if (open) { setQ(''); setSel(0); setTimeout(() => invoer.current?.focus(), 20) } }, [open])
+  useEffect(() => {
+    if (!open) return
+    const vorig = document.activeElement as HTMLElement | null
+    setQ(''); setSel(0)
+    setTimeout(() => invoer.current?.focus(), 20)
+    return () => { if (vorig && document.contains(vorig)) vorig.focus() }
+  }, [open])
 
   const alles = useMemo<Resultaat[]>(() => {
     const ga = (pad: string) => () => { nav(pad); sluit() }
@@ -74,19 +80,19 @@ export function Zoeker({ open, sluit }: { open: boolean; sluit: () => void }) {
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Search className="size-5 text-muted" />
           <input ref={invoer} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={toets}
-            placeholder="Zoek een vak, taak, persoon of actie…" aria-label="Zoeken"
+            placeholder="Zoek een vak, taak, persoon of actie…" aria-label="Zoeken" role="combobox" aria-expanded="true" aria-controls="zoek-resultaten" aria-activedescendant={gefilterd[sel] ? `zr-${gefilterd[sel].id}` : undefined}
             className="h-14 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-muted" />
-          <kbd className="hidden rounded-md border border-line px-1.5 text-[11px] text-muted md:inline">Esc</kbd>
+          <button type="button" onClick={sluit} className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:text-ink">Esc<span className="sr-only"> – sluiten</span></button>
         </div>
-        <ul className="max-h-[60dvh] overflow-y-auto p-2" role="listbox">
+        <ul id="zoek-resultaten" className="max-h-[60dvh] overflow-y-auto p-2" role="listbox" aria-label="Resultaten">
           {gefilterd.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">Niets gevonden voor “{q}”.</li>}
           {gefilterd.map((r, i) => {
             const kop = r.groep !== vorigeGroep ? r.groep : null
             vorigeGroep = r.groep
             return (
-              <li key={r.id}>
-                {kop && <div className="px-3 pt-2.5 pb-1 text-xs font-medium text-muted">{kop}</div>}
-                <button role="option" aria-selected={i === sel} onMouseMove={() => setSel(i)} onClick={r.doe}
+              <li key={r.id} role="presentation">
+                {kop && <div role="presentation" className="px-3 pt-2.5 pb-1 text-xs font-medium text-muted">{kop}</div>}
+                <button id={`zr-${r.id}`} role="option" aria-selected={i === sel} tabIndex={-1} onMouseMove={() => setSel(i)} onClick={r.doe}
                   className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left', i === sel && 'bg-surface-2')}>
                   <span className="flex size-8 shrink-0 items-center justify-center text-muted">{r.icoon}</span>
                   <span className="min-w-0 flex-1">

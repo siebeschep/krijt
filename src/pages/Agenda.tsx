@@ -5,7 +5,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react
 import { useItems, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
-import { cn, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeVoor, TYPE_META, UREN, vandaag } from '../lib/utils'
+import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeVoor, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
 import { LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
@@ -15,8 +15,8 @@ function ItemChip({ item, klaar, open }: { item: AgendaItem; klaar?: boolean; op
   return (
     <button onClick={(e) => { e.stopPropagation(); open(item) }}
       className={cn('block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold', klaar && 'line-through opacity-60')}
-      style={{ background: m.zacht, color: m.kleur }} title={item.titel}>
-      {item.titel}
+      style={{ background: m.zacht, color: m.kleur }} title={`${m.label}: ${item.titel}`}>
+      <span className="font-bold">{m.label}:</span> {item.titel}{klaar && <span className="sr-only"> (afgewerkt)</span>}
     </button>
   )
 }
@@ -122,6 +122,23 @@ export function Agenda() {
         }
       />
       {rol === 'admin' && <p className="-mt-3 mb-4 text-sm text-muted">Klik op een les om ze voor die dag te wijzigen, of op een leeg vak voor een extra les.</p>}
+      {(() => {
+        const gewijzigd = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
+        if (!gewijzigd.length) return null
+        return (
+          <section aria-label="Roosterwijzigingen deze week" className="mb-4 rounded-2xl border border-oranje/40 bg-[color-mix(in_srgb,var(--krijt)_14%,var(--surface))] px-4 py-3">
+            <h2 className="text-sm font-semibold">{gewijzigd.length === 1 ? '1 roosterwijziging' : `${gewijzigd.length} roosterwijzigingen`} deze week</h2>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {gewijzigd.map(({ d, l }) => (
+                <li key={l.sleutel}>
+                  <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
+                  {wijzigingTekst(l, pNaam) && <span className="text-muted"> – {wijzigingTekst(l, pNaam)}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })()}
 
       {/* Laptop: weekrooster */}
       <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface md:block">
@@ -164,12 +181,13 @@ export function Agenda() {
 
       {/* Gsm: dag per dag */}
       <div className="md:hidden">
-        <div className="mb-3 grid grid-cols-5 gap-1.5">
+        <div className="mb-3 grid grid-cols-5 gap-1.5" role="group" aria-label="Kies een dag">
           {dagen.map((d, k) => {
             const n = (items.data ?? []).filter((i) => i.datum === d && i.type !== 'info').length + (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').length
             return (
-              <button key={d} onClick={() => setDagIdx(k)}
-                className={cn('flex flex-col items-center rounded-2xl py-2', dagIdx === k ? 'bg-bord text-bord-ink' : d === vandaag() ? 'bg-bord-soft text-bord' : 'bg-surface border border-line')}>
+              <button key={d} type="button" onClick={() => setDagIdx(k)} aria-pressed={dagIdx === k}
+                aria-label={`${fmt(d, 'EEEE d MMMM')}${d === vandaag() ? ', vandaag' : ''}${n ? `, ${n} item${n > 1 ? 's' : ''}` : ''}`}
+                className={cn('flex flex-col items-center rounded-2xl py-2', dagIdx === k ? 'bg-bord text-bord-ink' : d === vandaag() ? 'bg-bord-soft text-bord ring-1 ring-bord' : 'bg-surface border border-line')}>
                 <span className="text-[11px] font-medium uppercase opacity-80">{DAGEN_KORT[(k + 1) % 7]}</span>
                 <span className="text-lg leading-tight font-semibold num">{fmt(d, 'd')}</span>
                 <span className={cn('mt-0.5 size-1.5 rounded-full', n ? (dagIdx === k ? 'bg-bord-ink' : 'bg-rood') : 'bg-transparent')} />
@@ -183,6 +201,7 @@ export function Agenda() {
           const dagLessen = lessen.get(d) ?? []
           return (
             <div className="space-y-2">
+              <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
               {los.map((i) => (
                 <button key={i.id} onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
                   <VakBlok vak={basis.vakVan(i.lesgroep_id)} />
@@ -191,7 +210,7 @@ export function Agenda() {
                 </button>
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen</p>}
+                {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen gepland op deze dag.</p>}
                 {dagLessen.map((l) => (
                   <div key={l.sleutel} onClick={() => klikLes(d, l)} className={cn('flex gap-3 border-b border-line p-3 last:border-0', l.status === 'vervalt' && 'bg-rood-soft/40', l.status === 'extra' && 'bg-bord-soft/60')}>
                     <div className="w-11 shrink-0 text-right num">

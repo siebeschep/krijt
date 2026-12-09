@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { supabase, vertaalFout } from '../lib/supabase'
+import { DEMO, supabase, vertaalFout } from '../lib/supabase'
 import { Logo } from '../components/Layout'
 import { Invoer, Knop, Veld } from '../components/ui'
 
-const DEMO = [
+const DEMO_ACCOUNTS = [
   { label: 'Leerling', wie: 'Mila · 5WEWI', email: 'leerling@krijt.test' },
   { label: 'Ouder', wie: 'Koen · 2 kinderen', email: 'ouder@krijt.test' },
   { label: 'Leerkracht', wie: 'An · wiskunde', email: 'leerkracht@krijt.test' },
@@ -49,6 +49,11 @@ export function Login() {
   const [ww, setWw] = useState('')
   const [fout, setFout] = useState('')
   const [bezig, setBezig] = useState<string | null>(null)
+  const [afgemeld, setAfgemeld] = useState(false)
+  useEffect(() => {
+    document.title = 'Aanmelden · Krijt'
+    try { if (sessionStorage.getItem('krijt-afgemeld')) { setAfgemeld(true); sessionStorage.removeItem('krijt-afgemeld') } } catch { /* */ }
+  }, [])
 
   const aanmelden = async (e?: React.FormEvent, demo?: string) => {
     e?.preventDefault()
@@ -69,11 +74,12 @@ export function Login() {
         </div>
       </div>
 
-      <div className="flex flex-col px-5 py-8 sm:px-10">
+      <main className="flex flex-col px-5 py-8 sm:px-10">
         <Logo />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
           <h1 className="text-[30px] leading-tight font-semibold tracking-tight">Aanmelden</h1>
           <p className="mt-1.5 text-muted">Met het account dat je van school kreeg.</p>
+          {afgemeld && <p role="status" className="mt-4 rounded-xl bg-bord-soft px-3 py-2 text-sm text-bord">Je bent afgemeld. Op een gedeelde computer sluit je best ook de browser.</p>}
 
           <form onSubmit={aanmelden} className="mt-7 space-y-4">
             <Veld label="E-mailadres">
@@ -82,26 +88,28 @@ export function Login() {
             <Veld label="Wachtwoord">
               <Invoer type="password" autoComplete="current-password" value={ww} onChange={(e) => setWw(e.target.value)} required />
             </Veld>
-            {fout && <p className="rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood" role="alert">{fout}</p>}
+            {fout && <p id="login-fout" className="rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood" role="alert">{fout}</p>}
             <Knop type="submit" className="w-full" bezig={bezig === 'form'}>Aanmelden <ArrowRight className="size-4" /></Knop>
           </form>
           <p className="mt-3 text-center text-xs text-muted">Wachtwoord vergeten? Vraag het secretariaat om een nieuw.</p>
 
-          <div className="mt-10">
-            <div className="mb-3 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />Of probeer de demo-school<span className="h-px flex-1 bg-line" /></div>
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO.map((d) => (
-                <button key={d.email} onClick={() => aanmelden(undefined, d.email)} disabled={!!bezig}
-                  className="rounded-2xl border border-line bg-surface p-3 text-left transition-colors hover:border-bord disabled:opacity-60">
-                  <span className="block font-medium">{bezig === d.email ? 'Even geduld…' : d.label}</span>
-                  <span className="block text-xs text-muted">{d.wie}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          {DEMO && (
+            <section className="mt-10" aria-labelledby="demo-titel">
+              <h2 id="demo-titel" className="mb-1 text-sm font-semibold">Demo-accounts</h2>
+              <p className="mb-3 text-xs text-muted">Probeer Krijt als fictieve leerling, ouder, leerkracht of directie. Alle gegevens zijn verzonnen.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {DEMO_ACCOUNTS.map((d) => (
+                  <button key={d.email} type="button" onClick={() => aanmelden(undefined, d.email)} disabled={!!bezig}
+                    className="min-h-16 rounded-2xl border border-veld bg-surface p-3 text-left transition-colors hover:border-bord disabled:opacity-60">
+                    <span className="block font-medium">{bezig === d.email ? 'Even geduld…' : `Demo: ${d.label}`}</span>
+                    <span className="block text-xs text-muted">{d.wie}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
-        <p className="text-center text-xs text-muted">Demo-wachtwoord voor alle accounts: <span className="font-medium text-ink">{DEMO_WACHTWOORD}</span></p>
-      </div>
+      </main>
     </div>
   )
 }

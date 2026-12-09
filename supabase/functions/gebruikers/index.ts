@@ -1,0 +1,104 @@
+// Krijt – gebruikersbeheer (enkel voor de directie). Controleert zelf de aanmelding.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) =>
+  new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+const ROLLEN = ["leerling", "leerkracht", "ouder", "admin"];
+const geldigEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Enkel POST" }, 405);
+  try {
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!token) return json({ error: "Niet aangemeld" }, 401);
+    const { data: auth, error: authErr } = await admin.auth.getUser(token);
+    if (authErr || !auth.user) return json({ error: "Niet aangemeld" }, 401);
+    const { data: me } = await admin.from("profielen").select("rol").eq("id", auth.user.id).maybeSingle();
+    if (me?.rol !== "admin") return json({ error: "Enkel voor de directie" }, 403);
+
+    const body = await req.json();
+
+    if (body.actie === "maak") {
+      const { email, wachtwoord, voornaam, achternaam, rol, klas_id, kinderen } = body;
+      if (!email || !voornaam || !achternaam) return json({ error: "Naam en e-mailadres zijn verplicht" }, 400);
+      if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
+      if (!ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
+      if (!wachtwoord || String(wachtwoord).length < 8) return json({ error: "Wachtwoord: minstens 8 tekens" }, 400);
+      const { data, error } = await admin.auth.admin.createUser({
+        email: String(email).trim().toLowerCase(),
+        password: wachtwoord,
+        email_confirm: true,
+        user_metadata: { voornaam, achternaam },
+        app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "" },
+      });
+      if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres bestaat al" : error.message }, 400);
+      if (rol === "ouder" && Array.isArray(kinderen) && kinderen.length) {
+        await admin.from("ouder_kind").insert(kinderen.map((k: string) => ({ ouder_id: data.user!.id, kind_id: k })));
+      }
+      return json({ id: data.user!.id });
+    }
+
+    if (body.actie === "wijzig") {
+      const { id, voornaam, achternaam, rol, klas_id, wachtwoord, kinderen, email } = body;
+      if (!id) return json({ error: "Geen gebruiker gekozen" }, 400);
+      if (rol && !ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
+      if (id === auth.user.id && rol && rol !== "admin") return json({ error: "Je kan je eigen directierol niet afnemen" }, 400);
+      const upd: Record<string, unknown> = {};
+      if (voornaam) upd.voornaam = voornaam;
+      if (achternaam) upd.achternaam = achternaam;
+      if (rol) { upd.rol = rol; upd.klas_id = rol === "leerling" ? (klas_id || null) : null; }
+      if (Object.keys(upd).length) {
+        const { error } = await admin.from("profielen").update(upd).eq("id", id);
+        if (error) return json({ error: error.message }, 400);
+      }
+      const attrs: Record<string, unknown> = {};
+      if (rol) attrs.app_metadata = { rol, klas_id: (upd.klas_id as string) ?? "" };
+      if (wachtwoord) {
+        if (String(wachtwoord).length < 8) return json({ error: "Wachtwoord: minstens 8 tekens" }, 400);
+        attrs.password = wachtwoord;
+      }
+      if (email) {
+        if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
+        attrs.email = String(email).trim().toLowerCase();
+        attrs.email_confirm = true;
+      }
+      if (Object.keys(attrs).length) {
+        const { error } = await admin.auth.admin.updateUserById(id, attrs);
+        if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres is al in gebruik" : error.message }, 400);
+      }
+      if (Array.isArray(kinderen)) {
+        await admin.from("ouder_kind").delete().eq("ouder_id", id);
+        if (kinderen.length) await admin.from("ouder_kind").insert(kinderen.map((k: string) => ({ ouder_id: id, kind_id: k })));
+      }
+      return json({ ok: true });
+    }
+
+    if (body.actie === "wis") {
+      if (!body.id) return json({ error: "Geen gebruiker gekozen" }, 400);
+      if (body.id === auth.user.id) return json({ error: "Je kan jezelf niet verwijderen" }, 400);
+      const { error } = await admin.auth.admin.deleteUser(body.id);
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
+
+    if (body.actie === "emails") {
+      const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      if (error) return json({ error: error.message }, 400);
+      return json({ emails: Object.fromEntries(data.users.map((u) => [u.id, u.email])) });
+    }
+
+    return json({ error: "Onbekende actie" }, 400);
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
+});

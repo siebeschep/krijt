@@ -62,7 +62,7 @@ export function Berichten() {
       <div className="grid gap-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <div className={cn('min-w-0', draad && 'hidden md:block')}>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Segment<Map_> waarde={map} kies={setMap} opties={[{ w: 'in', label: 'Postvak in' }, { w: 'uit', label: 'Verzonden' }, { w: 'archief', label: 'Archief' }]} />
+            <Segment<Map_> label="Map" waarde={map} kies={setMap} opties={[{ w: 'in', label: 'Postvak in' }, { w: 'uit', label: 'Verzonden' }, { w: 'archief', label: 'Archief' }]} />
           </div>
           <div className="relative mb-3">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
@@ -85,7 +85,7 @@ export function Berichten() {
                     <p className={cn('truncate text-sm', d.ongelezen ? 'font-semibold' : '')}>{d.laatste.onderwerp}{d.aantal > 1 && <span className="ml-1 text-xs font-normal text-muted">({d.aantal})</span>}</p>
                     <p className="truncate text-xs text-muted">{d.laatste.inhoud.replace(/\s+/g, ' ')}</p>
                   </div>
-                  {d.ongelezen > 0 && <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-rood" aria-label="Ongelezen" />}
+                  {d.ongelezen > 0 && <span className="mt-0.5 h-fit shrink-0 rounded-md bg-rood-soft px-1.5 py-0.5 text-[11px] font-semibold text-rood">Nieuw</span>}
                 </Link>
               )
             })}
@@ -144,14 +144,15 @@ function DraadWeergave({ id, onAntwoord }: { id: string; onAntwoord: (s: { aan: 
   const onderwerp = lijst[0]?.onderwerp ?? ''
 
   const verstuur = async () => {
-    if (!antwoord.trim() || !laatste) return
+    if (!laatste) return
+    if (!antwoord.trim()) return meld('Schrijf eerst een antwoord.', true)
     setBezig(true)
     try {
       check(await supabase.rpc('stuur_bericht', { p_ontvangers: antwoordAan, p_onderwerp: onderwerp.startsWith('Re:') ? onderwerp : `Re: ${onderwerp}`, p_inhoud: antwoord.trim(), p_antwoord_op: laatste.id }))
       setAntwoord('')
       await Promise.all([qc.invalidateQueries({ queryKey: ['draad', id] }), qc.invalidateQueries({ queryKey: ['verzonden'] })])
-      meld('Verstuurd')
-    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+      meld('Antwoord verstuurd')
+    } catch (e) { meld(`Niet verstuurd: ${(e as Error).message}. Je tekst blijft bewaard.`, true) } finally { setBezig(false) }
   }
   const archiveer = async () => {
     const res = await supabase.from('ontvangers').update({ gearchiveerd: !gearchiveerd }).eq('ontvanger_id', ik.id).in('bericht_id', mijnRijen.map((r) => r.bericht_id))
@@ -191,8 +192,9 @@ function DraadWeergave({ id, onAntwoord }: { id: string; onAntwoord: (s: { aan: 
       </div>
       <div className="border-t border-line p-3 md:p-4">
         <p className="mb-2 flex items-center gap-1.5 text-xs text-muted"><Reply className="size-3.5" />Antwoord aan {ontvangersTekst(antwoordAan, basis.profiel)}</p>
-        <Tekstvak value={antwoord} onChange={(e) => setAntwoord(e.target.value)} placeholder="Schrijf een antwoord…" className="min-h-20"
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) verstuur() }} />
+        <label htmlFor="antwoord" className="sr-only">Je antwoord</label>
+        <Tekstvak id="antwoord" value={antwoord} onChange={(e) => setAntwoord(e.target.value)} placeholder="Schrijf een antwoord…" className="min-h-20"
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !bezig) { e.preventDefault(); verstuur() } }} />
         <div className="mt-2 flex items-center justify-between gap-2">
           <button className="text-xs text-muted hover:text-ink" onClick={() => onAntwoord({ aan: antwoordAan, onderwerp: `Re: ${onderwerp}` })}>Uitgebreid antwoorden</button>
           <Knop onClick={verstuur} bezig={bezig} disabled={!antwoord.trim()}><Send className="size-4" />Versturen</Knop>
@@ -212,12 +214,13 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
   const [onderwerp, setOnderwerp] = useState('')
   const [inhoud, setInhoud] = useState('')
   const [bezig, setBezig] = useState(false)
+  const [fouten, setFouten] = useState<{ aan?: string; onderwerp?: string; inhoud?: string }>({})
   const ouderKind = useQuery({
     queryKey: ['ouder_kind_alle'], enabled: open && beheert,
     queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[],
   })
 
-  useEffect(() => { if (open) { setAan(start?.aan ?? []); setOnderwerp(start?.onderwerp ?? ''); setInhoud(''); setZoek('') } }, [open, start])
+  useEffect(() => { if (open) { setAan(start?.aan ?? []); setOnderwerp(start?.onderwerp ?? ''); setInhoud(''); setZoek(''); setFouten({}) } }, [open, start])
 
   const kandidaten = useMemo(() => basis.profielen.filter((p) => p.id !== ik.id && !(rol === 'leerling' && p.rol === 'ouder')), [basis.profielen, ik.id, rol])
   const groepen = useMemo(() => {
@@ -247,24 +250,29 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
   const voeg = (ids: string[]) => { setAan((a) => [...new Set([...a, ...ids])]); setZoek('') }
 
   const verstuur = async () => {
-    if (!aan.length) return meld('Kies minstens één ontvanger.', true)
-    if (!onderwerp.trim() || !inhoud.trim()) return meld('Vul een onderwerp en een bericht in.', true)
+    const f: typeof fouten = {}
+    if (!aan.length) f.aan = 'Kies minstens één ontvanger.'
+    if (!onderwerp.trim()) f.onderwerp = 'Vul een onderwerp in.'
+    if (!inhoud.trim()) f.inhoud = 'Schrijf een bericht.'
+    setFouten(f)
+    if (Object.keys(f).length) { meld('Nog niet verstuurd: vul de aangeduide velden in.', true); return }
     setBezig(true)
     try {
       const id = check(await supabase.rpc('stuur_bericht', { p_ontvangers: aan, p_onderwerp: onderwerp.trim(), p_inhoud: inhoud.trim() })) as string
       await qc.invalidateQueries({ queryKey: ['verzonden'] })
-      meld(`Verstuurd naar ${aan.length} ${aan.length === 1 ? 'persoon' : 'personen'}`)
+      meld(`Bericht verstuurd naar ${aan.length} ${aan.length === 1 ? 'persoon' : 'personen'}`)
       sluit()
       nav(`/berichten/${id}`)
-    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+    } catch (e) { meld(`Niet verstuurd: ${(e as Error).message}. Je tekst blijft bewaard.`, true) } finally { setBezig(false) }
   }
 
   return (
     <Venster open={open} sluit={sluit} titel="Nieuw bericht" breed
       voet={<><Knop variant="rand" onClick={sluit}>Annuleren</Knop><Knop onClick={verstuur} bezig={bezig}><Send className="size-4" />Versturen</Knop></>}>
       <div className="space-y-4">
-        <Veld label="Aan">
-          <div className="rounded-xl border border-line bg-surface p-1.5 focus-within:border-bord">
+        <div>
+          <span id="aan-label" className="mb-1.5 block text-sm font-medium">Aan<span className="text-rood" aria-hidden> *</span></span>
+          <div className={cn('rounded-xl border bg-surface p-1.5 focus-within:border-bord', fouten.aan ? 'border-rood' : 'border-veld')}>
             <div className="flex flex-wrap gap-1.5">
               {aan.slice(0, 12).map((id) => {
                 const p = basis.profiel.get(id)
@@ -278,10 +286,11 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
               {aan.length > 12 && <span className="inline-flex h-8 items-center rounded-lg bg-surface-2 px-2 text-sm">+{aan.length - 12} anderen <button type="button" className="ml-1.5 text-muted" onClick={() => setAan([])}><X className="size-3.5" /></button></span>}
               <input value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder={aan.length ? '' : 'Typ een naam of klas…'}
                 onKeyDown={(e) => { if (e.key === 'Enter' && suggesties[0]) { e.preventDefault(); voeg([suggesties[0].id]) } if (e.key === 'Backspace' && !zoek && aan.length) setAan(aan.slice(0, -1)) }}
-                className="h-8 min-w-32 flex-1 bg-transparent px-1.5 outline-none focus-visible:outline-none" aria-label="Ontvanger zoeken" />
+                className="h-8 min-w-32 flex-1 bg-transparent px-1.5 outline-none focus-visible:outline-none" aria-labelledby="aan-label" aria-describedby={fouten.aan ? 'aan-fout' : 'aan-hint'} aria-invalid={!!fouten.aan || undefined} />
             </div>
           </div>
-        </Veld>
+          {fouten.aan ? <p id="aan-fout" className="mt-1 text-sm font-medium text-rood">{fouten.aan}</p> : <p id="aan-hint" className="mt-1 text-xs text-muted">{aan.length ? `${aan.length} ${aan.length === 1 ? 'ontvanger' : 'ontvangers'} gekozen` : 'Typ een naam of kies een groep hieronder.'}</p>}
+        </div>
         {suggesties.length > 0 && (
           <ul className="-mt-2 overflow-hidden rounded-xl border border-line">
             {suggesties.map((p) => (
@@ -303,9 +312,10 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
             ))}
           </div>
         )}
-        <Veld label="Onderwerp"><Invoer value={onderwerp} onChange={(e) => setOnderwerp(e.target.value)} maxLength={200} /></Veld>
-        <Veld label="Bericht"><Tekstvak value={inhoud} onChange={(e) => setInhoud(e.target.value)} className="min-h-44" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) verstuur() }} /></Veld>
-        <p className="text-xs text-muted">Tip: Ctrl + Enter verstuurt meteen.</p>
+        <Veld label="Onderwerp" verplicht fout={fouten.onderwerp}><Invoer value={onderwerp} onChange={(e) => setOnderwerp(e.target.value)} maxLength={200} /></Veld>
+        <Veld label="Bericht" verplicht fout={fouten.inhoud} hint="Sneltoets: Ctrl + Enter verstuurt (ook Cmd + Enter op een Mac).">
+          <Tekstvak value={inhoud} onChange={(e) => setInhoud(e.target.value)} className="min-h-44" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !bezig) { e.preventDefault(); verstuur() } }} />
+        </Veld>
       </div>
     </Venster>
   )

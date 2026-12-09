@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Trash2 } from 'lucide-react'
 import { useMij } from '../lib/data'
@@ -6,7 +7,7 @@ import type { Les } from '../lib/rooster'
 import { STATUS_LABEL } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
 import type { WijzigingSoort } from '../lib/types'
-import { cn, fmt, LESUREN, naam } from '../lib/utils'
+import { cn, fmt, LESUREN, naam, opsomming } from '../lib/utils'
 import { Invoer, Keuze, Knop, Segment, Veld, Venster, useMeld } from './ui'
 
 export function LesStatus({ les, klein }: { les: Les; klein?: boolean }) {
@@ -66,6 +67,19 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
 
   const vak = basis.vakVan(lesgroep)
   const klas = basis.klas.get(klasId)
+  const leerlingIds = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === klasId).map((p) => p.id)
+  const ouders = useQuery({
+    queryKey: ['ouders-van-klas', klasId], enabled: open,
+    queryFn: async () => [...new Set(((await supabase.from('ouder_kind').select('ouder_id,kind_id').in('kind_id', leerlingIds)).data ?? []).map((r) => r.ouder_id as string))],
+  })
+  const lkNaam = naam(basis.profiel.get(basis.lesgroep.get(lesgroep)?.leerkracht_id ?? ''))
+  const ontvangersTekst = [
+    `${leerlingIds.length} ${leerlingIds.length === 1 ? 'leerling' : 'leerlingen'}`,
+    `${ouders.data?.length ?? 0} ${ouders.data?.length === 1 ? 'ouder' : 'ouders'}`,
+    lkNaam !== 'Onbekend' ? lkNaam : '',
+    vervanger ? `${naam(basis.profiel.get(vervanger))} (vervanger)` : '',
+  ].filter(Boolean)
+  const statusTekst = modus === 'normaal' ? (les?.wijziging ? 'gaat weer gewoon door' : 'gaat gewoon door (geen wijziging)') : modus === 'vervalt' ? 'valt weg' : modus === 'extra' ? 'extra les' : [lokaal.trim() && `lokaal ${lokaal.trim()}`, vervanger && `vervanger ${naam(basis.profiel.get(vervanger))}`].filter(Boolean).join(', ') || 'gewijzigd'
   const wanneer = `${fmt(datum, 'EEEE d MMMM')}, ${uur}e lesuur (${LESUREN[uur]?.[0] ?? ''})`
 
   // Conflict: vervanger of extra les botst met een andere les van die leerkracht
@@ -79,11 +93,8 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
   }, [vervanger, isExtra, lesgroep, basis, datum, uur])
 
   const stuurBericht = async (tekst: string) => {
-    const leerlingen = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === klasId).map((p) => p.id)
-    const ok = await supabase.from('ouder_kind').select('ouder_id,kind_id').in('kind_id', leerlingen)
-    const ouders = [...new Set((ok.data ?? []).map((r) => r.ouder_id as string))]
     const lk = basis.lesgroep.get(lesgroep)?.leerkracht_id
-    const aan = [...new Set([...leerlingen, ...ouders, ...(lk ? [lk] : []), ...(vervanger ? [vervanger] : [])])]
+    const aan = [...new Set([...leerlingIds, ...(ouders.data ?? []), ...(lk ? [lk] : []), ...(vervanger ? [vervanger] : [])])]
     if (!aan.length) return
     await supabase.rpc('stuur_bericht', { p_ontvangers: aan, p_onderwerp: `Lessenrooster ${klas?.naam}: ${vak?.naam} ${fmt(datum, 'EEE d/M')}`, p_inhoud: tekst })
   }
@@ -114,7 +125,7 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
       }
       if (bericht && (modus !== 'normaal' || les?.wijziging)) await stuurBericht(tekst + '\n\nDe directie')
       await qc.invalidateQueries({ queryKey: ['wijzigingen'] })
-      meld(bericht ? 'Opgeslagen en de klas verwittigd' : 'Opgeslagen')
+      meld(bericht && (modus !== 'normaal' || les?.wijziging) ? `Opgeslagen. Bericht verstuurd naar ${opsomming(ontvangersTekst)}.` : 'Opgeslagen. Er is geen bericht verstuurd.')
       sluit()
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
@@ -177,10 +188,14 @@ export function WijzigingVenster({ open, sluit, datum, klasId, les, lesuur, nieu
           </Veld>
         )}
         {conflict && <p className="rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood">Let op: {conflict}</p>}
-        <label className="flex items-start gap-2.5 text-sm">
-          <input type="checkbox" checked={bericht} onChange={(e) => setBericht(e.target.checked)} className="mt-0.5 size-4 accent-[var(--bord)]" />
-          <span>Stuur leerlingen, ouders en leerkracht een bericht over deze wijziging</span>
-        </label>
+        <div className="rounded-xl border border-line p-3 text-sm" aria-live="polite">
+          <p className="font-semibold">Samenvatting</p>
+          <p className="mt-0.5"><span className="first-letter:uppercase inline-block">{fmt(datum, 'EEEE d MMMM')}</span> · {klas?.naam} · {uur}e lesuur · {vak?.naam ?? '–'}: <b className="font-semibold">{statusTekst}</b></p>
+          <label className="mt-2.5 flex min-h-11 items-start gap-2.5">
+            <input type="checkbox" checked={bericht} onChange={(e) => setBericht(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--bord)]" />
+            <span>Bericht sturen naar {opsomming(ontvangersTekst)}<span className="block text-xs text-muted">Staat standaard aan. Vink uit als je niemand wil verwittigen.</span></span>
+          </label>
+        </div>
       </div>
     </Venster>
   )

@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink, FileText, FolderOpen, Link2, Paperclip, Plus, 
 import { useEvaluaties, useItems, useMaterialen, useMij, useStatus } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { AgendaItem, Materiaal } from '../lib/types'
-import { cn, dagLabel, fmt, komma, markdown, naam, pctKleur, plusDagen, vandaag } from '../lib/utils'
+import { cn, dagLabel, fmt, komma, markdown, naam, pctKleur, pctStatus, plusDagen, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Invoer, Kaart, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
@@ -38,8 +38,8 @@ export function Vakken() {
                   <Link key={l.id} to={`/vakken/${l.id}`} className="group relative overflow-hidden rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-[var(--c)]" style={{ ['--c' as string]: vak?.kleur }}>
                     <span className="absolute inset-x-0 top-0 h-1" style={{ background: vak?.kleur }} />
                     <VakBlok vak={vak} groot />
-                    <p className="mt-3 truncate font-semibold">{vak?.naam}</p>
-                    <p className="truncate text-xs text-muted">{l.leerkracht_id === ik.id ? 'Jij' : naam(lk)}</p>
+                    <p className="mt-3 truncate font-semibold" title={vak?.naam}>{vak?.naam}</p>
+                    <p className="truncate text-xs text-muted" title={naam(lk)}>{l.leerkracht_id === ik.id ? 'Jij' : naam(lk)}</p>
                     <p className={cn('mt-3 truncate text-xs', volgend ? 'font-medium' : 'text-muted')}>{volgend ? `${volgend.type === 'toets' ? 'Toets' : 'Volgende'}: ${dagLabel(volgend.datum, true).toLowerCase()}` : 'Niets gepland'}</p>
                   </Link>
                 )
@@ -53,6 +53,11 @@ export function Vakken() {
 }
 
 const ICOON = { notitie: FileText, link: Link2, bestand: Paperclip }
+const SOORT = {
+  notitie: { label: 'Notitie', kleur: 'bg-bord-soft text-bord' },
+  link: { label: 'Link', kleur: 'bg-surface-2 text-ink' },
+  bestand: { label: 'Bestand', kleur: 'bg-[color-mix(in_srgb,var(--krijt)_30%,transparent)] text-oranje' },
+}
 
 export function VakDetail() {
   const { id = '' } = useParams()
@@ -68,6 +73,7 @@ export function VakDetail() {
   const status = useStatus(doel?.id)
   const evals = useEvaluaties(doel && lg ? [id] : [], 'vak')
   const [notitie, setNotitie] = useState<Materiaal | null>(null)
+  const [wisMat, setWisMat] = useState<Materiaal | null>(null)
   const [nieuw, setNieuw] = useState(false)
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [itemForm, setItemForm] = useState<AgendaItem | null | 'nieuw'>(null)
@@ -98,8 +104,9 @@ export function VakDetail() {
       if (m.pad) await supabase.storage.from('materialen').remove([m.pad])
       check(await supabase.from('materialen').delete().eq('id', m.id))
       await qc.invalidateQueries({ queryKey: ['materialen', id] })
-      meld('Verwijderd')
+      meld(`“${m.titel}” verwijderd`)
     } catch (e) { meld((e as Error).message, true) }
+    setWisMat(null)
   }
 
   const komend = (items.data ?? []).filter((i) => i.datum >= vandaag())
@@ -112,7 +119,7 @@ export function VakDetail() {
       <div className="mb-5 flex flex-wrap items-center gap-4">
         <VakBlok vak={vak} groot />
         <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] leading-tight font-semibold tracking-tight md:text-[30px]">{vak?.naam}</h1>
+          <h1 className="text-[26px] leading-tight font-semibold tracking-tight break-words md:text-[30px]">{vak?.naam}</h1>
           <p className="text-muted">{klas?.naam} · {naam(lk)}</p>
         </div>
         {mag && (
@@ -123,7 +130,7 @@ export function VakDetail() {
         )}
       </div>
 
-      <Segment<'materiaal' | 'planning' | 'punten'> className="mb-4" waarde={tab} kies={setTab}
+      <Segment<'materiaal' | 'planning' | 'punten'> label="Onderdeel van het vak" className="mb-4" waarde={tab} kies={setTab}
         opties={[{ w: 'materiaal', label: 'Materiaal' }, { w: 'planning', label: 'Planning' }, ...(doel ? [{ w: 'punten' as const, label: 'Punten' }] : [])]} />
 
       {tab === 'materiaal' && (
@@ -136,17 +143,30 @@ export function VakDetail() {
                 <ul className="-mx-2">
                   {lijst.map((m) => {
                     const I = ICOON[m.type]
+                    let host = ''
+                    try { host = new URL(m.url ?? '').hostname.replace(/^www\./, '') } catch { /* geen geldige link */ }
+                    const inhoud = (
+                      <>
+                        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', SOORT[m.type].kleur)}><I className="size-4" aria-hidden /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium" title={m.titel}>{m.titel}</span>
+                          <span className="block truncate text-xs text-muted">
+                            <span className="font-semibold">{SOORT[m.type].label}</span>
+                            {m.type === 'link' ? ` · externe website: ${host}` : ''} · {fmt(new Date(m.created_at), 'd MMM yyyy')}
+                          </span>
+                        </span>
+                        {m.type === 'link' && <ExternalLink className="size-4 shrink-0 text-muted" aria-hidden />}
+                      </>
+                    )
+                    const stijl = 'flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2'
                     return (
                       <li key={m.id} className="group flex items-center gap-1">
-                        <button onClick={() => openMateriaal(m)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted"><I className="size-4" /></span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">{m.titel}</span>
-                            <span className="block truncate text-xs text-muted">{m.type === 'link' ? new URL(m.url ?? 'https://x').hostname : m.type === 'bestand' ? 'Bestand' : 'Notitie'} · {fmt(new Date(m.created_at), 'd MMM')}</span>
-                          </span>
-                          {m.type === 'link' && <ExternalLink className="size-4 text-muted" />}
-                        </button>
-                        {mag && <button onClick={() => wis(m)} className="rounded-lg p-2 text-muted opacity-0 group-hover:opacity-100 hover:text-rood focus:opacity-100" aria-label={`${m.titel} verwijderen`}><Trash2 className="size-4" /></button>}
+                        {m.type === 'link' && m.url ? (
+                          <a href={m.url} target="_blank" rel="noopener noreferrer" className={stijl} aria-label={`${m.titel} – link naar ${host}, opent in een nieuw tabblad`}>{inhoud}</a>
+                        ) : (
+                          <button type="button" onClick={() => openMateriaal(m)} className={stijl} aria-label={`${m.titel} – ${m.type === 'notitie' ? 'notitie lezen' : 'bestand openen'}`}>{inhoud}</button>
+                        )}
+                        {mag && <button type="button" onClick={() => setWisMat(m)} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${m.titel} verwijderen`}><Trash2 className="size-4" /></button>}
                       </li>
                     )
                   })}
@@ -178,7 +198,7 @@ export function VakDetail() {
                 return (
                   <li key={e.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
                     <div className="min-w-0 flex-1"><p className="truncate font-medium">{e.titel}</p><p className="text-xs text-muted">{fmt(e.datum, 'd MMMM')} · {e.periode}</p></div>
-                    <span className="font-semibold num" style={{ color: pctKleur(p) }}>{s == null ? '–' : `${komma(s)} / ${komma(e.max_score, 0)}`}</span>
+                    <span className="text-right font-semibold num" style={{ color: pctKleur(p) }}>{s == null ? 'Geen score' : `${komma(s)} / ${komma(e.max_score, 0)}`}{p != null && <span className="block text-[11px]">{pctStatus(p)}</span>}</span>
                   </li>
                 )
               })}
@@ -189,6 +209,10 @@ export function VakDetail() {
 
       <Venster open={!!notitie} sluit={() => setNotitie(null)} titel={notitie?.titel ?? ''} breed>
         <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: markdown(notitie?.inhoud ?? '') }} />
+      </Venster>
+      <Venster open={!!wisMat} sluit={() => setWisMat(null)} titel="Materiaal verwijderen?"
+        voet={<><Knop variant="rand" onClick={() => setWisMat(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisMat && wis(wisMat)}>Verwijderen</Knop></>}>
+        <p>“{wisMat?.titel}” verdwijnt voor alle leerlingen van {klas?.naam}.{wisMat?.type === 'bestand' ? ' Het bestand zelf wordt ook gewist.' : ''}</p>
       </Venster>
       <NieuwMateriaal open={nieuw} sluit={() => setNieuw(false)} lesgroepId={id} mappen={mappen.map(([m]) => m)} />
       <ItemDetail item={open} klaar={open ? status.data?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setItemForm(i) }} />

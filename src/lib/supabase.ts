@@ -4,6 +4,9 @@ import { createClient } from '@supabase/supabase-js'
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://qadqeavugrcexsgnmnsl.supabase.co'
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_L3LxOPkirlQi4NVeYhvJ4g_UIG0nn8d'
 
+/** Demo-omgeving (fictieve school, demo-knoppen). Zet VITE_DEMO=0 voor een echte school. */
+export const DEMO = (import.meta.env.VITE_DEMO ?? '1') !== '0'
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'krijt-sessie' },
 })

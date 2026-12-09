@@ -9,31 +9,39 @@ import { cn, dagLabel, datum, iso, LESUREN, minutenTekst, naam, TYPE_META, vanda
 import { STANDAARD_TIJD } from '../lib/planner'
 import { Invoer, Keuze, Knop, Segment, Tekstvak, TypeLabel, VakBlok, Veld, Venster, Vinkje, useMeld } from './ui'
 
-/** Eén regel in een lijst met taken/toetsen. */
+/** Eén regel in een lijst met taken/toetsen: los vinkje + knop die de details opent. */
 export function ItemRij({ item, klaar, toonDatum, open }: { item: AgendaItem; klaar?: boolean; toonDatum?: boolean; open: (i: AgendaItem) => void }) {
   const { basis, doel, rol, beheert } = useMij()
   const zet = useZetKlaar(doel?.id)
+  const meld = useMeld()
   const vak = basis.vakVan(item.lesgroep_id)
   const klas = basis.klas.get(basis.lesgroep.get(item.lesgroep_id)?.klas_id ?? '')
   const afvinkbaar = item.type !== 'info' && !!doel
+  const wissel = () => zet.mutate({ itemId: item.id, klaar: !klaar }, {
+    onSuccess: () => meld(klaar ? `“${item.titel}” staat weer open` : `“${item.titel}” is afgevinkt`),
+    onError: () => meld('Afvinken lukte niet. Probeer opnieuw.', true),
+  })
   return (
-    <div className={cn('group flex items-center gap-3 rounded-xl px-2 py-2 -mx-2 hover:bg-surface-2 cursor-pointer', klaar && 'opacity-55')}
-      onClick={() => open(item)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open(item)}>
+    <div className={cn('-mx-2 flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-surface-2', klaar && 'opacity-60')}>
       {afvinkbaar ? (
-        <Vinkje aan={!!klaar} label={`${item.titel} afvinken`} uit={rol !== 'leerling'} onClick={() => zet.mutate({ itemId: item.id, klaar: !klaar })} />
-      ) : doel ? (
-        <span className="size-6 shrink-0" />
-      ) : null}
-      <VakBlok vak={vak} />
-      <div className="min-w-0 flex-1">
-        <p className={cn('truncate font-medium', klaar && 'line-through')}>{item.titel}</p>
-        <p className="truncate text-xs text-muted">
-          {vak?.naam}{beheert && klas ? ` · ${klas.naam}` : ''}
-          {toonDatum ? ` · ${dagLabel(item.datum, true)}` : ''}
-          {item.lesuur ? ` · ${item.lesuur}e lesuur` : ''}
-        </p>
-      </div>
-      <TypeLabel type={item.type} />
+        <span className="flex size-11 shrink-0 items-center justify-center">
+          <Vinkje aan={!!klaar} label={`${TYPE_META[item.type].label} ${item.titel}: ${klaar ? 'afgewerkt' : 'nog niet afgewerkt'}`} uit={rol !== 'leerling'} onClick={wissel} />
+        </span>
+      ) : doel ? <span className="size-11 shrink-0" /> : null}
+      <button type="button" onClick={() => open(item)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1.5 text-left">
+        <VakBlok vak={vak} />
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate font-medium', klaar && 'line-through')} title={item.titel}>{item.titel}</span>
+          <span className="block truncate text-xs text-muted">
+            <span className="font-semibold min-[420px]:hidden" style={{ color: TYPE_META[item.type].kleur }}>{TYPE_META[item.type].label} · </span>
+            {vak?.naam}{beheert && klas ? ` · ${klas.naam}` : ''}
+            {toonDatum ? ` · ${dagLabel(item.datum, true)}` : ''}
+            {item.lesuur ? ` · ${item.lesuur}e lesuur` : ''}
+            {klaar ? ' · afgewerkt' : ''}
+          </span>
+        </span>
+        <span className="hidden min-[420px]:inline-flex"><TypeLabel type={item.type} /></span>
+      </button>
     </div>
   )
 }
@@ -42,6 +50,7 @@ export function ItemRij({ item, klaar, toonDatum, open }: { item: AgendaItem; kl
 export function ItemDetail({ item, sluit, klaar, bewerk }: { item: AgendaItem | null; sluit: () => void; klaar?: boolean; bewerk?: (i: AgendaItem) => void }) {
   const { basis, doel, rol, beheert, ik } = useMij()
   const zet = useZetKlaar(doel?.id)
+  const meldD = useMeld()
   if (!item) return null
   const vak = basis.vakVan(item.lesgroep_id)
   const lg = basis.lesgroep.get(item.lesgroep_id)
@@ -53,7 +62,7 @@ export function ItemDetail({ item, sluit, klaar, bewerk }: { item: AgendaItem | 
         <>
           {magBewerken && bewerk && <Knop variant="rand" onClick={() => bewerk(item)}>Bewerken</Knop>}
           {rol === 'leerling' && item.type !== 'info' && (
-            <Knop variant={klaar ? 'rand' : 'primair'} onClick={() => { zet.mutate({ itemId: item.id, klaar: !klaar }); sluit() }}>
+            <Knop variant={klaar ? 'rand' : 'primair'} onClick={() => { zet.mutate({ itemId: item.id, klaar: !klaar }, { onSuccess: () => meldD(klaar ? 'Staat weer open' : 'Afgevinkt'), onError: () => meldD('Afvinken lukte niet. Probeer opnieuw.', true) }); sluit() }}>
               {klaar ? 'Toch niet klaar' : 'Markeer als klaar'}
             </Knop>
           )}
@@ -116,9 +125,13 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
   )
   const [f, setF] = useState({ lesgroep_id: '', type: 'taak' as ItemType, titel: '', datum: vandaag(), lesuur: '' as string, studietijd: '', beschrijving: '' })
   const [bezig, setBezig] = useState(false)
+  const [fout, setFout] = useState('')
+  const [bevestig, setBevestig] = useState(false)
 
   useEffect(() => {
     if (!open) return
+    setFout('')
+    setBevestig(false)
     if (item) {
       setF({ lesgroep_id: item.lesgroep_id, type: item.type, titel: item.titel, datum: item.datum, lesuur: item.lesuur ? String(item.lesuur) : '', studietijd: item.studietijd ? String(item.studietijd) : '', beschrijving: item.beschrijving ?? '' })
     } else {
@@ -135,7 +148,9 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
 
   const bewaar = async (e?: React.FormEvent) => {
     e?.preventDefault()
-    if (!f.titel.trim() || !f.lesgroep_id) return meld('Vul een titel in en kies een vak.', true)
+    if (!f.lesgroep_id) return setFout('Kies een vak.')
+    if (!f.titel.trim()) return setFout('Vul een titel in.')
+    setFout('')
     setBezig(true)
     try {
       const rij = {
@@ -156,6 +171,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
 
   const wis = async () => {
     if (!item) return
+    if (!bevestig) { setBevestig(true); return }
     setBezig(true)
     try {
       check(await supabase.from('agenda_items').delete().eq('id', item.id))
@@ -169,7 +185,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
     <Venster open={open} sluit={sluit} titel={item ? 'Item bewerken' : 'Nieuw in de agenda'}
       voet={
         <>
-          {item && <Knop variant="gevaar" onClick={wis} bezig={bezig} className="mr-auto"><Trash2 className="size-4" />Verwijderen</Knop>}
+          {item && <Knop variant="gevaar" onClick={wis} bezig={bezig} className="mr-auto"><Trash2 className="size-4" />{bevestig ? 'Zeker verwijderen?' : 'Verwijderen'}</Knop>}
           <Knop variant="rand" onClick={sluit}>Annuleren</Knop>
           <Knop onClick={() => bewaar()} bezig={bezig}>Bewaren</Knop>
         </>
@@ -182,7 +198,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
             {mijn.map((l) => <option key={l.id} value={l.id}>{basis.vak.get(l.vak_id)?.naam} · {basis.klas.get(l.klas_id)?.naam}</option>)}
           </Keuze>
         </Veld>
-        <Veld label="Titel">
+        <Veld label="Titel" verplicht fout={fout}>
           <Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder={f.type === 'toets' ? 'Bv. Toets hoofdstuk 3' : f.type === 'meebrengen' ? 'Bv. Rekenmachine' : 'Bv. Oefeningen p. 40'} maxLength={200} />
         </Veld>
         <div className="grid grid-cols-2 gap-3">

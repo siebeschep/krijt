@@ -4,7 +4,7 @@ import { KeyRound, Pin, PinOff, Plus, Search, Trash2, UserPlus } from 'lucide-re
 import { useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Profiel, Rol } from '../lib/types'
-import { cn, naam, relTijd, ROL_LABEL } from '../lib/utils'
+import { cn, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD } from '../lib/utils'
 import { RoosterBeheer } from './RoosterBeheer'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
@@ -28,7 +28,7 @@ export function Beheer() {
   return (
     <>
       <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken en het prikbord van de school." />
-      <div className="scroll-x mb-4"><Segment<'mensen' | 'rooster' | 'klassen' | 'prikbord'> waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Gebruikers' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
+      <div className="mb-4"><Segment<'mensen' | 'rooster' | 'klassen' | 'prikbord'> className="flex-wrap" label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Gebruikers' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
       {tab === 'mensen' && <Gebruikers />}
       {tab === 'rooster' && <RoosterBeheer />}
       {tab === 'klassen' && <Klassen />}
@@ -70,9 +70,9 @@ function Gebruikers() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Invoer value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Zoek op naam, e-mail of klas" className="!h-10 pl-9" />
+          <Invoer value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Zoek op naam, e-mail of klas" aria-label="Gebruikers zoeken" className="!h-10 pl-9" />
         </div>
-        <div className="scroll-x"><Segment<'alle' | Rol> waarde={rol} kies={setRol} opties={[{ w: 'alle', label: 'Iedereen' }, ...ROLLEN.map((r) => ({ w: r, label: ROL_LABEL[r] }))]} /></div>
+        <div><Segment<'alle' | Rol> className="flex-wrap" label="Filter op rol" waarde={rol} kies={setRol} opties={[{ w: 'alle', label: 'Iedereen' }, ...ROLLEN.map((r) => ({ w: r, label: ROL_LABEL[r] }))]} /></div>
         <Knop onClick={() => setBewerk('nieuw')}><UserPlus className="size-4" />Nieuw</Knop>
       </div>
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -85,7 +85,7 @@ function Gebruikers() {
               const kids = (kinderen.data ?? []).filter((k) => k.ouder_id === p.id).map((k) => basis.profiel.get(k.kind_id)?.voornaam).filter(Boolean)
               return (
                 <tr key={p.id} className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 py-2.5 last:border-0 md:table-row md:px-0">
-                  <td className="flex min-w-0 flex-1 items-center gap-2.5 md:px-4 md:py-2"><Avatar p={p} klein /><span className="truncate font-medium">{naam(p)}</span></td>
+                  <td className="flex min-w-0 flex-1 items-center gap-2.5 md:px-4 md:py-2"><Avatar p={p} klein /><span className="font-medium break-words">{naam(p)}</span></td>
                   <td className="text-muted md:px-3">{ROL_LABEL[p.rol]}</td>
                   <td className="text-muted md:px-3">{p.rol === 'ouder' ? kids.join(', ') : basis.klas.get(p.klas_id ?? '')?.naam ?? ''}</td>
                   <td className="w-full truncate text-xs text-muted md:w-auto md:px-3 md:text-sm">{emails.data?.[p.id] ?? ''}</td>
@@ -136,11 +136,11 @@ function GebruikerFormulier({ open, profiel, sluit, email, kinderen }: { open: b
     setBezig(true)
     try {
       if (profiel) {
-        await gebruikersApi({ actie: 'wijzig', id: profiel.id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined })
-        meld('Opgeslagen')
+        await gebruikersApi({ actie: 'wijzig', id: profiel.id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined })
+        meld(`${f.voornaam} ${f.achternaam} opgeslagen`)
       } else {
         await gebruikersApi({ actie: 'maak', ...f })
-        meld(`Account gemaakt. Wachtwoord: ${f.wachtwoord}`)
+        meld(`Account voor ${f.voornaam} gemaakt. Geef het wachtwoord veilig door.`)
       }
       await Promise.all([qc.invalidateQueries({ queryKey: ['basis'] }), qc.invalidateQueries({ queryKey: ['emails'] }), qc.invalidateQueries({ queryKey: ['ouder_kind_alle'] })])
       sluit()
@@ -155,8 +155,8 @@ function GebruikerFormulier({ open, profiel, sluit, email, kinderen }: { open: b
           <Veld label="Voornaam"><Invoer value={f.voornaam} onChange={(e) => setF({ ...f, voornaam: e.target.value })} required /></Veld>
           <Veld label="Achternaam"><Invoer value={f.achternaam} onChange={(e) => setF({ ...f, achternaam: e.target.value })} required /></Veld>
         </div>
-        <Veld label="E-mailadres" hint={profiel ? 'Het e-mailadres kan je niet wijzigen.' : undefined}>
-          <Invoer type="email" value={f.email} disabled={!!profiel} onChange={(e) => setF({ ...f, email: e.target.value })} required />
+        <Veld label="E-mailadres" verplicht hint={profiel ? 'Dit is ook de gebruikersnaam om aan te melden.' : undefined}>
+          <Invoer type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
         </Veld>
         <div className="grid grid-cols-2 gap-3">
           <Veld label="Rol">
@@ -288,15 +288,18 @@ function PrikbordBeheer() {
   const qc = useQueryClient()
   const meld = useMeld()
   const [f, setF] = useState({ titel: '', inhoud: '', doelgroep: ['leerling', 'leerkracht', 'ouder', 'admin'] as Rol[], vastgepind: false })
+  const [wisPost, setWisPost] = useState<{ id: string; titel: string } | null>(null)
+  const [fout, setFout] = useState('')
   const ververs = () => qc.invalidateQueries({ queryKey: ['prikbord'] })
 
   const plaats = async () => {
-    if (!f.titel.trim() || !f.inhoud.trim()) return meld('Vul een titel en tekst in.', true)
+    if (!f.titel.trim() || !f.inhoud.trim()) return setFout(!f.titel.trim() ? 'Vul een titel in.' : 'Vul een tekst in.')
+    setFout('')
     try {
       check(await supabase.from('prikbord').insert({ ...f, titel: f.titel.trim(), inhoud: f.inhoud.trim(), doelgroep: [...new Set([...f.doelgroep, 'admin'])] }))
       setF({ ...f, titel: '', inhoud: '', vastgepind: false })
       await ververs()
-      meld('Op het prikbord gezet')
+      meld(`Op het prikbord gezet voor ${opsomming(f.doelgroep.filter((r) => r !== 'admin').map((r) => ROL_MEERVOUD[r]))}`)
     } catch (e) { meld((e as Error).message, true) }
   }
   const actie = async (fn: () => PromiseLike<{ error: { message: string } | null; data: unknown }>) => {
@@ -307,26 +310,31 @@ function PrikbordBeheer() {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Kaart titel="Nieuw bericht op het prikbord">
         <div className="space-y-4">
-          <Veld label="Titel"><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} /></Veld>
-          <Veld label="Tekst"><Tekstvak value={f.inhoud} onChange={(e) => setF({ ...f, inhoud: e.target.value })} /></Veld>
+          <Veld label="Titel" verplicht fout={fout === 'Vul een titel in.' ? fout : undefined}><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} /></Veld>
+          <Veld label="Tekst" verplicht fout={fout === 'Vul een tekst in.' ? fout : undefined}><Tekstvak value={f.inhoud} onChange={(e) => setF({ ...f, inhoud: e.target.value })} /></Veld>
           <fieldset>
-            <legend className="mb-1.5 text-sm font-medium">Zichtbaar voor</legend>
+            <legend className="mb-1.5 text-sm font-medium">Wie mag dit zien?</legend>
             <div className="flex flex-wrap gap-1.5">
               {(['leerling', 'ouder', 'leerkracht'] as Rol[]).map((r) => {
                 const aan = f.doelgroep.includes(r)
                 return (
                   <button key={r} type="button" aria-pressed={aan} onClick={() => setF({ ...f, doelgroep: aan ? f.doelgroep.filter((x) => x !== r) : [...f.doelgroep, r] })}
                     className={cn('h-9 rounded-lg border px-3 text-sm font-medium', aan ? 'border-bord bg-bord-soft text-bord' : 'border-line text-muted')}>
-                    {ROL_LABEL[r]}s
+                    {ROL_MEERVOUD[r][0].toUpperCase() + ROL_MEERVOUD[r].slice(1)}
                   </button>
                 )
               })}
             </div>
           </fieldset>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.vastgepind} onChange={(e) => setF({ ...f, vastgepind: e.target.checked })} className="size-4 accent-[var(--bord)]" />Bovenaan vastpinnen</label>
+          <p className="text-xs text-muted">{f.doelgroep.filter((r) => r !== 'admin').length ? `Zichtbaar voor ${opsomming(f.doelgroep.filter((r) => r !== 'admin').map((r) => ROL_MEERVOUD[r]))} en de directie.` : 'Enkel de directie ziet dit.'}</p>
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={f.vastgepind} onChange={(e) => setF({ ...f, vastgepind: e.target.checked })} className="size-4 accent-[var(--bord)]" />Bovenaan vastpinnen</label>
           <Knop onClick={plaats}>Plaatsen</Knop>
         </div>
       </Kaart>
+      <Venster open={!!wisPost} sluit={() => setWisPost(null)} titel="Bericht van het prikbord halen?"
+        voet={<><Knop variant="rand" onClick={() => setWisPost(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={async () => { const p = wisPost; setWisPost(null); if (p) { await actie(() => supabase.from('prikbord').delete().eq('id', p.id)); meld(`“${p.titel}” verwijderd`) } }}>Verwijderen</Knop></>}>
+        <p>“{wisPost?.titel}” verdwijnt meteen voor iedereen.</p>
+      </Venster>
       <Kaart titel="Op het prikbord">
         {prik.isLoading ? <Laden /> : (
           <ul>
@@ -335,13 +343,13 @@ function PrikbordBeheer() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 font-medium">{p.vastgepind && <Pin className="size-3.5 text-bord" />}{p.titel}</p>
                   <p className="text-sm text-muted">{p.inhoud}</p>
-                  <p className="mt-1 text-xs text-muted">{relTijd(p.created_at)} · voor {p.doelgroep.filter((r) => r !== 'admin').map((r) => ROL_LABEL[r].toLowerCase() + 's').join(', ')}</p>
+                  <p className="mt-1 text-xs text-muted">Geplaatst {relTijd(p.created_at)} · zichtbaar voor {opsomming(p.doelgroep.filter((r) => r !== 'admin').map((r) => ROL_MEERVOUD[r]))} en de directie</p>
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <Knop variant="kaal" klein aria-label={p.vastgepind ? 'Losmaken' : 'Vastpinnen'} onClick={() => actie(() => supabase.from('prikbord').update({ vastgepind: !p.vastgepind }).eq('id', p.id))}>
                     {p.vastgepind ? <PinOff className="size-4" /> : <Pin className="size-4" />}
                   </Knop>
-                  <Knop variant="kaal" klein aria-label="Verwijderen" onClick={() => actie(() => supabase.from('prikbord').delete().eq('id', p.id))}><Trash2 className="size-4" /></Knop>
+                  <Knop variant="kaal" klein aria-label={`“${p.titel}” verwijderen`} onClick={() => setWisPost(p)}><Trash2 className="size-4" /></Knop>
                 </div>
               </li>
             ))}

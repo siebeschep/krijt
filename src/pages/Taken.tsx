@@ -54,8 +54,8 @@ export function Taken() {
         </div>
       </div>
 
-      <div className="scroll-x mb-4">
-        <Segment<Filter> waarde={filter} kies={setFilter}
+      <div className="mb-4">
+        <Segment<Filter> className="flex-wrap" label="Toon" waarde={filter} kies={setFilter}
           opties={[{ w: 'alles', label: 'Alles' }, { w: 'toets', label: 'Toetsen' }, { w: 'taak', label: 'Taken' }, { w: 'meebrengen', label: 'Meebrengen' }]} />
       </div>
 

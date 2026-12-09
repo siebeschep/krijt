@@ -68,6 +68,13 @@ export const initialen = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) =
   p ? `${p.voornaam[0] ?? ''}${p.achternaam.split(' ').pop()?.[0] ?? ''}`.toUpperCase() : '?'
 
 export const ROL_LABEL: Record<Rol, string> = { leerling: 'Leerling', leerkracht: 'Leerkracht', ouder: 'Ouder', admin: 'Directie' }
+export const ROL_MEERVOUD: Record<Rol, string> = { leerling: 'leerlingen', leerkracht: 'leerkrachten', ouder: 'ouders', admin: 'directie' }
+/** 'a', 'a en b', 'a, b en c' */
+export const opsomming = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} en ${l[l.length - 1]}`)
+export function pctStatus(p: number | null) {
+  if (p == null) return ''
+  return p < 50 ? 'Tekort' : p < 60 ? 'Krap' : 'Voldoende'
+}
 
 export const TYPE_META: Record<ItemType, { label: string; kleur: string; zacht: string }> = {
   toets: { label: 'Toets', kleur: 'var(--rood)', zacht: 'var(--rood-soft)' },

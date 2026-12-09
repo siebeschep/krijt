@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, CalendarDays, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound } from 'lucide-react'
+import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound } from 'lucide-react'
 import { useMij, useOngelezen } from '../lib/data'
-import { supabase } from '../lib/supabase'
+import { DEMO, supabase } from '../lib/supabase'
 import type { Rol } from '../lib/types'
 import { cn, naam, ROL_LABEL } from '../lib/utils'
 import { Avatar, IconKnop, Venster } from './ui'
@@ -39,10 +39,10 @@ function KindKiezer() {
   const { rol, kinderen, doel, kiesKind } = useMij()
   if (rol !== 'ouder' || kinderen.length < 1) return null
   return (
-    <div className="flex gap-1 rounded-xl bg-surface-2 p-1" role="tablist" aria-label="Kind kiezen">
+    <div className="flex gap-1 rounded-xl bg-surface-2 p-1" role="group" aria-label="Kies van welk kind je de gegevens ziet">
       {kinderen.map((k) => (
-        <button key={k.id} role="tab" aria-selected={doel?.id === k.id} onClick={() => kiesKind(k.id)}
-          className={cn('h-8 flex-1 rounded-lg px-3 text-sm font-medium whitespace-nowrap', doel?.id === k.id ? 'bg-surface shadow-sm' : 'text-muted')}>
+        <button key={k.id} type="button" aria-pressed={doel?.id === k.id} onClick={() => kiesKind(k.id)}
+          className={cn('min-h-9 flex-1 rounded-lg px-3 text-sm font-medium whitespace-nowrap', doel?.id === k.id ? 'bg-surface shadow-sm ring-1 ring-line' : 'text-muted')}>
           {k.voornaam}
         </button>
       ))}
@@ -52,8 +52,37 @@ function KindKiezer() {
 
 function Badge({ n }: { n: number }) {
   if (!n) return null
-  return <span className="ml-auto min-w-5 rounded-full bg-rood px-1.5 text-center text-[11px] leading-5 font-semibold text-white num">{n > 99 ? '99+' : n}</span>
+  return <span className="ml-auto min-w-5 rounded-full bg-rood px-1.5 text-center text-[11px] leading-5 font-semibold text-white num">{n > 99 ? '99+' : n}<span className="sr-only"> ongelezen</span></span>
 }
+
+/** Hoogte van een overlay van de hosting (bv. Netlify-badge) onderaan het scherm, zodat de navigatie erboven blijft. */
+function useOnderrand() {
+  const [h, setH] = useState(0)
+  useEffect(() => {
+    const meet = () => {
+      let max = 0
+      for (const el of document.querySelectorAll<HTMLElement>('body > iframe, body > [id*="badge"]')) {
+        const r = el.getBoundingClientRect()
+        const s = getComputedStyle(el)
+        if (s.position === 'fixed' && s.display !== 'none' && s.visibility !== 'hidden' && r.height > 0 && r.height < 160 && window.innerHeight - r.bottom < 24) max = Math.max(max, window.innerHeight - r.top)
+      }
+      setH((v) => (v === max ? v : max))
+    }
+    meet()
+    const mo = new MutationObserver(meet)
+    mo.observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['style', 'class'] })
+    window.addEventListener('resize', meet)
+    const t = setInterval(meet, 2000)
+    return () => { mo.disconnect(); window.removeEventListener('resize', meet); clearInterval(t) }
+  }, [])
+  useEffect(() => { document.documentElement.style.setProperty('--onderrand', `${h}px`) }, [h])
+  return h
+}
+
+const TITELS: [RegExp, string][] = [
+  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/punten/, 'Punten'], [/^\/berichten/, 'Berichten'],
+  [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
+]
 
 export function Layout() {
   const { ik, rol, doel, basis } = useMij()
@@ -77,13 +106,25 @@ export function Layout() {
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [items, nav])
-  useEffect(() => { setMeer(false); window.scrollTo(0, 0) }, [loc.pathname])
+  useEffect(() => {
+    setMeer(false)
+    window.scrollTo(0, 0)
+    const t = TITELS.find(([r]) => r.test(loc.pathname))?.[1]
+    document.title = t ? `${t} · Krijt` : 'Krijt'
+  }, [loc.pathname])
+  const onderrand = useOnderrand()
 
   const klas = basis.klas.get((doel ?? ik).klas_id ?? '')
-  const afmelden = () => supabase.auth.signOut()
+  const afmelden = () => {
+    try { sessionStorage.setItem('krijt-afgemeld', '1') } catch { /* */ }
+    supabase.auth.signOut()
+  }
+  const isOnderaan = (pad: string) => pad === '/' ? loc.pathname === '/' : loc.pathname.startsWith(pad)
+  const meerActief = !ONDERAAN.some(isOnderaan)
 
   return (
     <div className="min-h-dvh md:pl-64">
+      <a href="#inhoud" className="sr-only-focus fixed top-2 left-2 z-[70] rounded-xl bg-bord px-4 py-2 font-medium text-bord-ink">Naar de inhoud</a>
       {/* Zijbalk (laptop) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface md:flex">
         <div className="px-5 pt-5 pb-4"><Logo /></div>
@@ -100,7 +141,7 @@ export function Layout() {
               className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-bord-soft text-bord' : 'text-muted hover:bg-surface-2 hover:text-ink')}>
               <n.icoon className="size-[18px]" />
               {n.label}
-              {n.pad === '/berichten' ? <Badge n={ongelezen} /> : <kbd className="ml-auto hidden text-[11px] text-muted/60 group-hover:inline">{i + 1}</kbd>}
+              {n.pad === '/berichten' ? <Badge n={ongelezen} /> : <kbd className="ml-auto hidden text-[11px] text-muted group-hover:inline" aria-hidden>{i + 1}</kbd>}
             </NavLink>
           ))}
         </nav>
@@ -130,30 +171,43 @@ export function Layout() {
         {rol === 'ouder' && <div className="px-4 pb-2.5"><KindKiezer /></div>}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">
+      <main id="inhoud" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 md:px-8 md:pt-8 md:pb-12 focus:outline-none" style={{ paddingBottom: `calc(7rem + ${onderrand}px)` }}>
+        {DEMO && (
+          <p className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted">
+            <FlaskConical className="size-4 shrink-0 text-bord" aria-hidden />
+            <span><b className="font-semibold text-ink">Demo-omgeving.</b> Alle namen, punten en berichten zijn fictief.</span>
+          </p>
+        )}
         <Outlet />
       </main>
 
       {/* Onderbalk (gsm) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:hidden" aria-label="Hoofdmenu">
+      <nav className="pb-safe fixed inset-x-0 z-30 border-t border-line bg-surface md:hidden" style={{ bottom: onderrand }} aria-label="Snelmenu">
         <div className="grid grid-cols-5">
           {items.filter((n) => ONDERAAN.includes(n.pad)).map((n) => (
             <NavLink key={n.pad} to={n.pad} end={n.pad === '/'}
-              className={({ isActive }) => cn('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', isActive ? 'text-bord' : 'text-muted')}>
-              <n.icoon className="size-[22px]" />
-              {n.label}
-              {n.pad === '/berichten' && ongelezen > 0 && (
-                <span className="absolute top-2 left-1/2 ml-2 min-w-4 rounded-full bg-rood px-1 text-center text-[10px] leading-4 font-semibold text-white">{ongelezen}</span>
+              className={({ isActive }) => cn('relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium', isActive ? 'text-bord' : 'text-muted')}>
+              {({ isActive }) => (
+                <>
+                  <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-bord-soft')}><n.icoon className="size-[22px]" aria-hidden /></span>
+                  <span className={cn(isActive && 'font-semibold')}>{n.label}</span>
+                  {n.pad === '/berichten' && ongelezen > 0 && (
+                    <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-rood px-1 text-center text-[10px] leading-4 font-semibold text-white">{ongelezen}<span className="sr-only"> ongelezen</span></span>
+                  )}
+                </>
               )}
             </NavLink>
           ))}
-          <button onClick={() => setMeer(true)} className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', !ONDERAAN.includes(loc.pathname) && loc.pathname !== '/' ? 'text-bord' : 'text-muted')}>
-            <MoreHorizontal className="size-[22px]" /> Meer
+          <button type="button" onClick={() => setMeer(true)} aria-haspopup="dialog" aria-expanded={meer}
+            aria-label={`Meer: ${items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => n.label).join(', ')}, profiel`}
+            className={cn('flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium', meerActief ? 'text-bord' : 'text-muted')}>
+            <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', meerActief && 'bg-bord-soft')}><MoreHorizontal className="size-[22px]" aria-hidden /></span>
+            <span className={cn(meerActief && 'font-semibold')}>Meer</span>
           </button>
         </div>
       </nav>
 
-      <Venster open={meer} sluit={() => setMeer(false)} titel="Meer">
+      <Venster open={meer} sluit={() => setMeer(false)} titel="Alle onderdelen">
         <div className="grid grid-cols-2 gap-2">
           {items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => <MeerTegel key={n.pad} to={n.pad} icoon={<n.icoon className="size-5" />} label={n.label} />)}
           <MeerTegel to="/profiel" icoon={<UserRound className="size-5" />} label="Profiel" />
@@ -170,7 +224,7 @@ export function Layout() {
 
 function MeerTegel({ to, icoon, label }: { to: string; icoon: ReactNode; label: string }) {
   return (
-    <NavLink to={to} className="flex h-20 flex-col items-start justify-between rounded-2xl bg-surface-2 p-3 font-medium">
+    <NavLink to={to} className={({ isActive }) => cn('flex h-20 flex-col items-start justify-between rounded-2xl p-3 font-medium', isActive ? 'bg-bord-soft text-bord ring-2 ring-bord' : 'bg-surface-2')}>
       {icoon} {label}
     </NavLink>
   )

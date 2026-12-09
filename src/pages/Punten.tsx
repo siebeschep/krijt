@@ -4,7 +4,7 @@ import { ChevronDown, Eye, EyeOff, GraduationCap, Plus, Trash2 } from 'lucide-re
 import { useEvaluaties, useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Evaluatie } from '../lib/types'
-import { afronden, cn, fmt, komma, naam, pctKleur, vandaag } from '../lib/utils'
+import { afronden, cn, fmt, komma, naam, pctKleur, pctStatus, vandaag } from '../lib/utils'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, PctBalk, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 export function Punten() {
@@ -63,8 +63,8 @@ function Rapport() {
         <Kaart><Leeg icoon={<GraduationCap className="size-5" />} titel="Nog geen punten" tekst="Zodra een leerkracht punten vrijgeeft, verschijnen ze hier." /></Kaart>
       ) : (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl bg-bord p-5 text-bord-ink sm:row-span-1">
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 rounded-2xl bg-bord p-5 text-bord-ink sm:col-span-1">
               <p className="text-sm opacity-80">Gemiddelde over {metPct.length} vakken</p>
               <p className="mt-1 text-[52px] leading-none font-semibold tracking-tight num">{komma(totaal)}<span className="text-2xl">%</span></p>
             </div>
@@ -86,28 +86,34 @@ function Rapport() {
               const reeks = [...v.evals].filter((e) => e.mijn != null).sort((a, b) => a.datum.localeCompare(b.datum)).map((e) => (e.mijn! / e.max_score) * 100)
               return (
                 <div key={v.lg} className="border-b border-line last:border-0">
-                  <button onClick={() => setOpen(isOpen ? null : v.lg)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2/60 md:px-5">
+                  <button onClick={() => setOpen(isOpen ? null : v.lg)} aria-expanded={isOpen} aria-controls={`vak-${v.lg}`} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2/60 md:px-5">
                     <VakBlok vak={v.vak} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{v.vak?.naam}</p>
                       <div className="mt-1.5 max-w-xs"><PctBalk pct={v.pct ?? 0} kleur={pctKleur(v.pct)} /></div>
                     </div>
                     <Sparkline waarden={reeks} />
-                    <span className="w-16 text-right text-lg font-semibold num" style={{ color: pctKleur(v.pct) }}>{v.pct == null ? '–' : `${komma(v.pct)}%`}</span>
+                    <span className="w-20 text-right">
+                      <span className="block text-lg leading-tight font-semibold num" style={{ color: pctKleur(v.pct) }}>{v.pct == null ? '–' : `${komma(v.pct)}%`}</span>
+                      <span className="block text-[11px] font-semibold" style={{ color: pctKleur(v.pct) }}>{pctStatus(v.pct)}</span>
+                    </span>
                     <ChevronDown className={cn('size-4 text-muted transition-transform', isOpen && 'rotate-180')} />
                   </button>
                   {isOpen && (
-                    <ul className="bg-surface-2/40 px-4 pb-3 md:px-5">
+                    <ul id={`vak-${v.lg}`} className="bg-surface-2/40 px-4 pb-3 md:px-5" aria-label={`Evaluaties ${v.vak?.naam}`}>
                       {v.evals.map((e) => {
                         const p = e.mijn != null ? (e.mijn / e.max_score) * 100 : null
                         const s = e.scores.find((x) => x.leerling_id === doel.id)
                         return (
                           <li key={e.id} className="flex items-center gap-3 border-b border-line/70 py-2.5 last:border-0">
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium">{e.titel}</p>
-                              <p className="text-xs text-muted">{fmt(e.datum, 'd MMM')} · {e.periode}{s?.opmerking ? ` · “${s.opmerking}”` : ''}</p>
+                              <p className="truncate text-sm font-medium" title={e.titel}>{e.titel}</p>
+                              <p className="text-xs text-muted">{fmt(e.datum, 'd MMM yyyy')} · {e.periode === 'DW1' || e.periode.startsWith('DW') ? 'Dagelijks werk' : e.periode.startsWith('EX') ? 'Examen' : e.periode} ({e.periode}){s?.opmerking ? ` · “${s.opmerking}”` : ''}</p>
                             </div>
-                            <span className="text-sm font-semibold num" style={{ color: pctKleur(p) }}>{e.mijn == null ? 'afwezig' : `${komma(e.mijn)} / ${komma(e.max_score, 0)}`}</span>
+                            <span className="text-right text-sm font-semibold whitespace-nowrap num" style={{ color: pctKleur(p) }}>
+                              {e.mijn == null ? 'Geen score' : `${komma(e.mijn)} / ${komma(e.max_score, 0)}`}
+                              {p != null && <span className="block text-[11px]">{komma(p, 0)}% · {pctStatus(p).toLowerCase()}</span>}
+                            </span>
                           </li>
                         )
                       })}
@@ -125,7 +131,7 @@ function Rapport() {
 }
 
 /* ═════════ Leerkracht / directie ═════════ */
-function ScoreCel({ evaluatie, leerlingId, waarde, rij, kol, bewaar }: { evaluatie: Evaluatie; leerlingId: string; waarde: number | null; rij: number; kol: number; bewaar: (e: Evaluatie, l: string, v: string) => Promise<boolean> }) {
+function ScoreCel({ evaluatie, leerlingId, leerlingNaam, waarde, rij, kol, bewaar }: { evaluatie: Evaluatie; leerlingId: string; leerlingNaam: string; waarde: number | null; rij: number; kol: number; bewaar: (e: Evaluatie, l: string, v: string) => Promise<boolean> }) {
   const [v, setV] = useState(waarde == null ? '' : String(waarde).replace('.', ','))
   const [status, setStatus] = useState<'ok' | 'fout' | 'bezig' | null>(null)
   useEffect(() => { setV(waarde == null ? '' : String(waarde).replace('.', ',')) }, [waarde])
@@ -134,14 +140,14 @@ function ScoreCel({ evaluatie, leerlingId, waarde, rij, kol, bewaar }: { evaluat
     if (v.trim() === oud) return
     setStatus('bezig')
     setStatus((await bewaar(evaluatie, leerlingId, v)) ? 'ok' : 'fout')
-    setTimeout(() => setStatus(null), 1200)
+    setTimeout(() => setStatus((s) => (s === 'fout' ? s : null)), 1200)
   }
   const ga = (dr: number, dk: number) => document.querySelector<HTMLInputElement>(`[data-cel="${rij + dr}-${kol + dk}"]`)?.focus()
   const getal = Number(v.replace(',', '.'))
   const pct = v.trim() && !Number.isNaN(getal) ? (getal / evaluatie.max_score) * 100 : null
   return (
     <input
-      data-cel={`${rij}-${kol}`} value={v} inputMode="decimal" aria-label={`Score ${evaluatie.titel}`}
+      data-cel={`${rij}-${kol}`} value={v} inputMode="decimal" aria-label={`Score ${evaluatie.titel} voor ${leerlingNaam}, op ${komma(evaluatie.max_score)}`} aria-invalid={status === 'fout' || undefined}
       onChange={(e) => setV(e.target.value.replace(/[^0-9.,]/g, ''))}
       onBlur={opslaan} onFocus={(e) => e.target.select()}
       onKeyDown={(e) => {
@@ -174,6 +180,8 @@ function PuntenIngeven() {
   const [nieuw, setNieuw] = useState(false)
   const [wis, setWis] = useState<Evaluatie | null>(null)
   const [f, setF] = useState({ titel: '', max: '20', periode: 'DW1', datum: vandaag() })
+  const [opslaan, setOpslaan] = useState<{ soort: 'bezig' | 'ok' | 'fout'; tekst: string } | null>(null)
+  const [nieuwFout, setNieuwFout] = useState('')
   const tabel = useRef<HTMLDivElement>(null)
 
   const lg = basis.lesgroep.get(lgId)
@@ -187,9 +195,15 @@ function PuntenIngeven() {
   const bewaar = async (e: Evaluatie, leerlingId: string, v: string) => {
     const t = v.trim().replace(',', '.')
     const getal = t === '' ? null : Number(t)
-    if (getal != null && (Number.isNaN(getal) || getal < 0 || getal > e.max_score)) { meld(`Score moet tussen 0 en ${e.max_score} liggen.`, true); return false }
+    const wie = naam(basis.profiel.get(leerlingId))
+    if (getal != null && (Number.isNaN(getal) || getal < 0 || getal > e.max_score)) {
+      setOpslaan({ soort: 'fout', tekst: `Niet bewaard: ${wie} – ${e.titel}. Een score moet tussen 0 en ${komma(e.max_score)} liggen.` })
+      return false
+    }
+    setOpslaan({ soort: 'bezig', tekst: 'Bewaren…' })
     const res = await supabase.from('scores').upsert({ evaluatie_id: e.id, leerling_id: leerlingId, score: getal, updated_at: new Date().toISOString() })
-    if (res.error) { meld(res.error.message, true); return false }
+    if (res.error) { setOpslaan({ soort: 'fout', tekst: `Niet bewaard: ${wie} – ${e.titel}. ${res.error.message}` }); return false }
+    setOpslaan({ soort: 'ok', tekst: `Bewaard: ${wie} – ${e.titel}: ${getal == null ? 'leeg' : komma(getal)}` })
     qc.setQueryData<Evaluatie[]>(['evaluaties', 'grid', 1, lgId], (oud) => oud?.map((x) => x.id !== e.id ? x : {
       ...x, scores: [...x.scores.filter((s) => s.leerling_id !== leerlingId), { evaluatie_id: e.id, leerling_id: leerlingId, score: getal, opmerking: null }],
     }))
@@ -199,7 +213,9 @@ function PuntenIngeven() {
 
   const maak = async () => {
     const max = Number(f.max.replace(',', '.'))
-    if (!f.titel.trim() || !(max > 0)) return meld('Geef een titel en een maximum groter dan 0.', true)
+    if (!f.titel.trim()) return setNieuwFout('Geef de evaluatie een titel.')
+    if (!(max > 0)) return setNieuwFout('Het maximum moet groter zijn dan 0.')
+    setNieuwFout('')
     try {
       check(await supabase.from('evaluaties').insert({ lesgroep_id: lgId, titel: f.titel.trim(), max_score: max, periode: f.periode.trim() || 'DW1', datum: f.datum, gepubliceerd: false }))
       await ververs()
@@ -232,7 +248,7 @@ function PuntenIngeven() {
 
   return (
     <>
-      <PaginaKop titel="Punten ingeven" sub="Typ een score en druk Enter: je springt naar de volgende leerling. Alles wordt meteen bewaard."
+      <PaginaKop titel="Punten ingeven" sub="Typ een score; ze wordt bewaard zodra je het vak verlaat. Met Enter spring je naar de volgende leerling."
         acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Evaluatie</Knop>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -245,19 +261,23 @@ function PuntenIngeven() {
       {evals.isLoading ? <Laden regels={6} /> : !kolommen.length ? (
         <Kaart><Leeg icoon={<GraduationCap className="size-5" />} titel="Nog geen evaluaties" tekst="Maak een evaluatie aan en vul de punten in." actie={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Evaluatie</Knop>} /></Kaart>
       ) : (
+        <>
+        <div role="status" aria-live="polite" className={cn('mb-2 min-h-10 rounded-xl px-3 py-2 text-sm', !opslaan ? 'text-muted' : opslaan.soort === 'fout' ? 'bg-rood-soft font-medium text-rood' : opslaan.soort === 'ok' ? 'bg-bord-soft text-bord' : 'text-muted')}>
+          {opslaan?.tekst ?? 'Klik in een vakje om een score in te geven. Verborgen evaluaties zien leerlingen en ouders nog niet.'}
+        </div>
         <div ref={tabel} className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-line align-bottom">
-                <th className="sticky left-0 z-10 min-w-40 bg-surface px-4 py-3 text-left font-medium text-muted">Leerling</th>
+                <th scope="col" className="sticky left-0 z-10 min-w-40 bg-surface px-4 py-3 text-left font-medium text-muted">Leerling</th>
                 {kolommen.map((e) => (
-                  <th key={e.id} className="min-w-28 border-l border-line px-2 py-2 text-center font-normal">
+                  <th key={e.id} scope="col" className={cn('min-w-28 border-l border-line px-2 py-2 text-center font-normal', !e.gepubliceerd && 'bg-surface-2/60')}>
                     <p className="line-clamp-2 text-[13px] leading-tight font-semibold" title={e.titel}>{e.titel}</p>
                     <p className="mt-0.5 text-[11px] text-muted num">/{komma(e.max_score, 1)} · {fmt(e.datum, 'd MMM')}</p>
                     <div className="mt-1.5 flex justify-center gap-1">
                       <button onClick={() => publiceer(e)} className={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold', e.gepubliceerd ? 'bg-bord-soft text-bord' : 'bg-surface-2 text-muted')}
                         title={e.gepubliceerd ? 'Zichtbaar voor leerlingen – klik om te verbergen' : 'Verborgen – klik om zichtbaar te maken'}>
-                        {e.gepubliceerd ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}{e.gepubliceerd ? 'Zichtbaar' : 'Verborgen'}
+                        {e.gepubliceerd ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}{e.gepubliceerd ? 'Zichtbaar' : 'Verborgen'}<span className="sr-only"> voor leerlingen. Klik om te {e.gepubliceerd ? 'verbergen' : 'tonen'}.</span>
                       </button>
                       <button onClick={() => setWis(e)} className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${e.titel} verwijderen`}><Trash2 className="size-3.5" /></button>
                     </div>
@@ -271,10 +291,10 @@ function PuntenIngeven() {
                 const t = totaalVan(l.id)
                 return (
                   <tr key={l.id} className="border-b border-line last:border-0 hover:bg-surface-2/40">
-                    <td className="sticky left-0 z-10 bg-surface px-4 py-1 font-medium whitespace-nowrap">{naam(l)}</td>
+                    <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-1 text-left font-medium whitespace-nowrap">{naam(l)}</th>
                     {kolommen.map((e, k) => (
                       <td key={e.id} className="border-l border-line p-1">
-                        <ScoreCel evaluatie={e} leerlingId={l.id} waarde={e.scores.find((s) => s.leerling_id === l.id)?.score ?? null} rij={r} kol={k} bewaar={bewaar} />
+                        <ScoreCel evaluatie={e} leerlingId={l.id} leerlingNaam={naam(l)} waarde={e.scores.find((s) => s.leerling_id === l.id)?.score ?? null} rij={r} kol={k} bewaar={bewaar} />
                       </td>
                     ))}
                     <td className="border-l border-line px-3 text-right font-semibold num" style={{ color: pctKleur(t) }}>{t == null ? '–' : `${komma(t)}%`}</td>
@@ -295,11 +315,12 @@ function PuntenIngeven() {
             </tfoot>
           </table>
         </div>
+        </>
       )}
 
       <Venster open={nieuw} sluit={() => setNieuw(false)} titel="Nieuwe evaluatie" voet={<><Knop variant="rand" onClick={() => setNieuw(false)}>Annuleren</Knop><Knop onClick={maak}>Aanmaken</Knop></>}>
         <form onSubmit={(e) => { e.preventDefault(); maak() }} className="space-y-4">
-          <Veld label="Titel"><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder="Bv. Toets hoofdstuk 5" /></Veld>
+          <Veld label="Titel" verplicht fout={nieuwFout}><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder="Bv. Toets hoofdstuk 5" /></Veld>
           <div className="grid grid-cols-3 gap-3">
             <Veld label="Op"><Invoer inputMode="decimal" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value })} /></Veld>
             <Veld label="Periode"><Invoer value={f.periode} onChange={(e) => setF({ ...f, periode: e.target.value.toUpperCase() })} list="periodes" /></Veld>

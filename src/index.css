@@ -8,14 +8,15 @@
   --surface-2: #efeee8;
   --line: #e3e1da;
   --ink: #151917;
-  --muted: #69706c;
+  --muted: #5f6662;
   --bord: #0f5c4d;
   --bord-ink: #ffffff;
   --bord-soft: #dcebe6;
   --krijt: #f3d34a;
-  --rood: #c8371e;
+  --rood: #b3301a;
   --rood-soft: #fbe3dd;
-  --oranje: #c46a0c;
+  --oranje: #9a5205;
+  --veld: #8a8f8b;
   color-scheme: light;
 }
 :root.dark {
@@ -32,6 +33,7 @@
   --rood: #f0765e;
   --rood-soft: #3a1c16;
   --oranje: #f0a24f;
+  --veld: #5d6865;
   color-scheme: dark;
 }
 
@@ -50,6 +52,7 @@
   --color-rood: var(--rood);
   --color-rood-soft: var(--rood-soft);
   --color-oranje: var(--oranje);
+  --color-veld: var(--veld);
 }
 
 html, body, #root { min-height: 100%; }
@@ -66,7 +69,8 @@ body {
 * { min-width: 0; }
 .num { font-variant-numeric: tabular-nums; }
 button, a, input, select, textarea { outline-color: var(--bord); }
-:focus-visible { outline: 2px solid var(--bord); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--bord); outline-offset: 2px; }
+.sr-only-focus:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 input, select, textarea { font-size: 16px; }
 @media (min-width: 768px) { input, select, textarea { font-size: 15px; } }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
@@ -81,3 +85,6 @@ input, select, textarea { font-size: 16px; }
 @keyframes opkomen { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 .opkomen { animation: opkomen .18s ease-out both; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* sr-only-teksten in scrollende tabellen mogen de pagina niet verbreden */
+.overflow-x-auto, .scroll-x { position: relative; }

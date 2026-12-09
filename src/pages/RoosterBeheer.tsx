@@ -17,12 +17,12 @@ export function RoosterBeheer() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Segment<Deel> waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
+        <Segment<Deel> className="flex-wrap" label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
         {deel !== 'uren' && (
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Klas">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Klas">
             {basis.klassen.map((k) => (
-              <button key={k.id} role="tab" aria-selected={klasId === k.id} onClick={() => setKlasId(k.id)}
-                className={cn('h-9 rounded-lg border px-3 text-sm font-medium', klasId === k.id ? 'border-bord bg-bord-soft text-bord' : 'border-line bg-surface text-muted hover:text-ink')}>
+              <button key={k.id} type="button" aria-pressed={klasId === k.id} onClick={() => setKlasId(k.id)}
+                className={cn('min-h-11 rounded-lg border px-3 text-sm font-medium', klasId === k.id ? 'border-bord bg-bord-soft text-bord' : 'border-line bg-surface text-muted hover:text-ink')}>
                 {k.naam}
               </button>
             ))}
@@ -173,8 +173,10 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
   const vrijeUren = UREN().filter((u) => !lessen.some((l) => l.lesuur === u))
   const pNaam = (id: string) => naam(basis.profiel.get(id))
 
+  const [wisW, setWisW] = useState<{ id: string; tekst: string } | null>(null)
   const wis = async (id: string) => {
-    try { check(await supabase.from('roosterwijzigingen').delete().eq('id', id)); await qc.invalidateQueries({ queryKey: ['wijzigingen'] }); meld('Wijziging verwijderd') } catch (e) { meld((e as Error).message, true) }
+    try { check(await supabase.from('roosterwijzigingen').delete().eq('id', id)); await qc.invalidateQueries({ queryKey: ['wijzigingen'] }); meld('Wijziging verwijderd. De les staat weer zoals in het vaste rooster.') } catch (e) { meld((e as Error).message, true) }
+    setWisW(null)
   }
 
   return (
@@ -225,7 +227,7 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
                     <p className="truncate text-sm font-medium">{basis.vakVan(w.lesgroep_id)?.naam} · {basis.klas.get(lg?.klas_id ?? '')?.naam}</p>
                     <p className="truncate text-xs text-muted first-letter:uppercase">{dagLabel(w.datum, true)} · {w.lesuur}e uur · {w.soort === 'vervalt' ? 'valt weg' : w.soort === 'extra' ? 'extra les' : [w.lokaal && `lokaal ${w.lokaal}`, w.vervanger_id && `vervanger ${pNaam(w.vervanger_id)}`].filter(Boolean).join(', ') || 'gewijzigd'}</p>
                   </button>
-                  <button onClick={() => wis(w.id)} className="rounded-lg p-2 text-muted hover:bg-rood-soft hover:text-rood" aria-label="Wijziging verwijderen"><Trash2 className="size-4" /></button>
+                  <button type="button" onClick={() => setWisW({ id: w.id, tekst: `${basis.vakVan(w.lesgroep_id)?.naam} · ${basis.klas.get(lg?.klas_id ?? '')?.naam} · ${dagLabel(w.datum, true)} · ${w.lesuur}e uur` })} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`Wijziging ${basis.vakVan(w.lesgroep_id)?.naam} ${dagLabel(w.datum, true)} verwijderen`}><Trash2 className="size-4" /></button>
                 </li>
               )
             })}
@@ -234,6 +236,11 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
       </Kaart>
 
       <WijzigingVenster open={!!open} sluit={() => setOpen(null)} datum={dag} klasId={klasId} les={open?.les} lesuur={open?.lesuur} />
+      <Venster open={!!wisW} sluit={() => setWisW(null)} titel="Wijziging verwijderen?"
+        voet={<><Knop variant="rand" onClick={() => setWisW(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisW && wis(wisW.id)}>Verwijderen</Knop></>}>
+        <p>{wisW?.tekst}</p>
+        <p className="mt-2 text-sm text-muted">De les staat daarna weer zoals in het vaste rooster. Er wordt geen bericht verstuurd; laat het de klas zelf weten als dat nodig is.</p>
+      </Venster>
     </div>
   )
 }

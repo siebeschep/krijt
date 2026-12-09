@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { X, Loader2, Check } from 'lucide-react'
 import { cn, initialen, TYPE_META } from '../lib/utils'
 import type { ItemType, Profiel, Vak } from '../lib/types'
@@ -30,7 +30,7 @@ export function Knop({ variant = 'primair', klein, bezig, className, children, .
 export function IconKnop({ label, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button {...p} aria-label={label} title={label}
-      className={cn('inline-flex size-10 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink transition-colors', className)}>
+      className={cn('inline-flex size-11 items-center justify-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink transition-colors', className)}>
       {children}
     </button>
   )
@@ -108,7 +108,7 @@ export function Vinkje({ aan, onClick, label, uit }: { aan: boolean; onClick?: (
       onClick={(e) => { e.stopPropagation(); onClick?.() }}
       className={cn(
         'flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors',
-        aan ? 'border-bord bg-bord text-bord-ink' : 'border-line bg-surface hover:border-bord',
+        aan ? 'border-bord bg-bord text-bord-ink' : 'border-veld bg-surface hover:border-bord',
         uit && 'pointer-events-none opacity-70',
       )}
     >
@@ -130,7 +130,8 @@ export function Leeg({ icoon, titel, tekst, actie }: { icoon?: ReactNode; titel:
 
 export function Laden({ regels = 3 }: { regels?: number }) {
   return (
-    <div className="space-y-2.5 py-2" aria-label="Laden">
+    <div className="space-y-2.5 py-2" role="status" aria-busy="true">
+      <span className="sr-only">Laden…</span>
       {Array.from({ length: regels }).map((_, i) => (
         <div key={i} className="h-12 animate-pulse rounded-xl bg-surface-2" style={{ opacity: 1 - i * 0.2 }} />
       ))}
@@ -138,12 +139,12 @@ export function Laden({ regels = 3 }: { regels?: number }) {
   )
 }
 
-export function Segment<const T extends string>({ opties, waarde, kies, className }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string }) {
+export function Segment<const T extends string>({ opties, waarde, kies, className, label }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string; label?: string }) {
   return (
-    <div role="tablist" className={cn('inline-flex rounded-xl bg-surface-2 p-1', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex rounded-xl bg-surface-2 p-1', className)}>
       {opties.map((o) => (
-        <button key={o.w} role="tab" aria-selected={waarde === o.w} onClick={() => kies(o.w)}
-          className={cn('h-8 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap', waarde === o.w ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>
+        <button key={o.w} type="button" aria-pressed={waarde === o.w} onClick={() => kies(o.w)}
+          className={cn('min-h-9 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap', waarde === o.w ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
           {o.label}
         </button>
       ))}
@@ -152,13 +153,25 @@ export function Segment<const T extends string>({ opties, waarde, kies, classNam
 }
 
 /* ───────── Formulieren ───────── */
-const veldStijl = 'w-full rounded-xl border border-line bg-surface px-3 text-ink placeholder:text-muted/70 focus:border-bord focus:outline-none'
-export function Veld({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
+const veldStijl = 'w-full rounded-xl border border-veld bg-surface px-3 text-ink placeholder:text-muted focus:border-bord aria-[invalid=true]:border-rood'
+export function Veld({ label, hint, fout, children, className, verplicht }: { label: string; hint?: string; fout?: string; children: ReactNode; className?: string; verplicht?: boolean }) {
+  const id = useId()
+  const hintId = hint ? `${id}-hint` : undefined
+  const foutId = fout ? `${id}-fout` : undefined
+  const kind = Children.only(children)
+  const veld = isValidElement(kind)
+    ? cloneElement(kind as ReactElement<Record<string, unknown>>, {
+        'aria-invalid': fout ? true : undefined,
+        'aria-describedby': [foutId, hintId].filter(Boolean).join(' ') || undefined,
+        'aria-required': verplicht || undefined,
+      })
+    : kind
   return (
     <label className={cn('block', className)}>
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+      <span className="mb-1.5 block text-sm font-medium">{label}{verplicht && <span className="text-rood" aria-hidden> *</span>}</span>
+      {veld}
+      {fout && <span id={foutId} className="mt-1 block text-sm font-medium text-rood">{fout}</span>}
+      {hint && <span id={hintId} className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>
   )
 }
@@ -173,10 +186,19 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && sluit()
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); sluit() }
+      if (e.key === 'Tab' && ref.current) {
+        const f = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null)
+        if (!f.length) return
+        const eerste = f[0], laatste = f[f.length - 1]
+        if (e.shiftKey && document.activeElement === eerste) { e.preventDefault(); laatste.focus() }
+        else if (!e.shiftKey && document.activeElement === laatste) { e.preventDefault(); eerste.focus() }
+      }
+    }
     window.addEventListener('keydown', k)
     const vorig = document.activeElement as HTMLElement | null
-    setTimeout(() => ref.current?.querySelector<HTMLElement>('input,textarea,select,button[data-autofocus]')?.focus(), 30)
+    setTimeout(() => (ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('[data-sluit]'))?.focus(), 30)
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; vorig?.focus?.() }
   }, [open, sluit])
@@ -187,7 +209,7 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
       <div ref={ref} className={cn('opkomen relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl md:rounded-3xl', breed ? 'md:max-w-2xl' : 'md:max-w-lg')}>
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <h2 className="text-base font-semibold">{titel}</h2>
-          <IconKnop label="Sluiten" onClick={sluit} className="-mr-2"><X className="size-5" /></IconKnop>
+          <IconKnop label="Sluiten" data-sluit onClick={sluit} className="-mr-2"><X className="size-5" /></IconKnop>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {voet && <div className="flex justify-end gap-2 border-t border-line px-5 py-3 pb-safe">{voet}</div>}
@@ -210,9 +232,9 @@ export function MeldProvider({ children }: { children: ReactNode }) {
   return (
     <MeldCtx.Provider value={meld}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(var(--onderrand, 0px) + 5.5rem)' }} aria-live="polite">
         {lijst.map((m) => (
-          <div key={m.id} className={cn('opkomen pointer-events-auto rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg', m.fout ? 'bg-rood text-white' : 'bg-ink text-bg')}>
+          <div key={m.id} role={m.fout ? 'alert' : 'status'} className={cn('opkomen pointer-events-auto rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg', m.fout ? 'bg-rood text-white' : 'bg-ink text-bg')}>
             {m.tekst}
           </div>
         ))}
