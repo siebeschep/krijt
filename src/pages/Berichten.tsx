@@ -212,6 +212,10 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
   const [onderwerp, setOnderwerp] = useState('')
   const [inhoud, setInhoud] = useState('')
   const [bezig, setBezig] = useState(false)
+  const ouderKind = useQuery({
+    queryKey: ['ouder_kind_alle'], enabled: open && beheert,
+    queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[],
+  })
 
   useEffect(() => { if (open) { setAan(start?.aan ?? []); setOnderwerp(start?.onderwerp ?? ''); setInhoud(''); setZoek('') } }, [open, start])
 
@@ -223,6 +227,8 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
       for (const k of klassen) {
         const ll = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === k.id).map((p) => p.id)
         g.push({ label: `Leerlingen ${k.naam}`, ids: ll })
+        const ouders = [...new Set((ouderKind.data ?? []).filter((o) => ll.includes(o.kind_id)).map((o) => o.ouder_id))]
+        g.push({ label: `Ouders ${k.naam}`, ids: ouders })
       }
       if (rol === 'admin') {
         g.push({ label: 'Alle leerkrachten', ids: basis.profielen.filter((p) => p.rol === 'leerkracht').map((p) => p.id) })
@@ -234,7 +240,7 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
       g.push({ label: 'Mijn leerkrachten', ids: lk })
     }
     return g.filter((x) => x.ids.length)
-  }, [beheert, rol, basis, ik.id, doel, kinderen])
+  }, [beheert, rol, basis, ik.id, doel, kinderen, ouderKind.data])
 
   const t = zoek.trim().toLowerCase()
   const suggesties = t ? kandidaten.filter((p) => !aan.includes(p.id) && `${naam(p)} ${basis.klas.get(p.klas_id ?? '')?.naam ?? ''} ${p.rol}`.toLowerCase().includes(t)).slice(0, 8) : []
@@ -272,7 +278,7 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
               {aan.length > 12 && <span className="inline-flex h-8 items-center rounded-lg bg-surface-2 px-2 text-sm">+{aan.length - 12} anderen <button type="button" className="ml-1.5 text-muted" onClick={() => setAan([])}><X className="size-3.5" /></button></span>}
               <input value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder={aan.length ? '' : 'Typ een naam of klas…'}
                 onKeyDown={(e) => { if (e.key === 'Enter' && suggesties[0]) { e.preventDefault(); voeg([suggesties[0].id]) } if (e.key === 'Backspace' && !zoek && aan.length) setAan(aan.slice(0, -1)) }}
-                className="h-8 min-w-32 flex-1 bg-transparent px-1.5 outline-none" aria-label="Ontvanger zoeken" />
+                className="h-8 min-w-32 flex-1 bg-transparent px-1.5 outline-none focus-visible:outline-none" aria-label="Ontvanger zoeken" />
             </div>
           </div>
         </Veld>

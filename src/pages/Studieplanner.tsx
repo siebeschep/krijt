@@ -158,12 +158,12 @@ export function Studieplanner() {
                         <VakBlok vak={basis.vakVan(t.lesgroep_id)} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{t.titel}</p>
-                          <p className="text-xs text-muted">{dagLabel(t.datum, true)} · {minutenTekst(gedaan)} / {minutenTekst(nodig)}</p>
+                          <p className="text-xs text-muted">{dagLabel(t.datum, true)} · {minutenTekst(gepland)} gepland van {minutenTekst(nodig)}{gedaan ? ` · ${minutenTekst(gedaan)} gedaan` : ""}</p>
                         </div>
                       </div>
                       <div className="relative mt-1.5">
-                        <PctBalk pct={(gepland / nodig) * 100} kleur="var(--bord-soft)" />
-                        <div className="absolute inset-0"><PctBalk pct={(gedaan / nodig) * 100} kleur="var(--bord)" /></div>
+                        <PctBalk pct={(gepland / nodig) * 100} kleur="color-mix(in srgb, var(--bord) 28%, transparent)" />
+                        {gedaan > 0 && <div className="absolute inset-0"><PctBalk pct={(gedaan / nodig) * 100} kleur="var(--bord)" /></div>}
                       </div>
                     </li>
                   )

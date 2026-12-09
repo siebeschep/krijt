@@ -22,11 +22,12 @@ export interface PlanUitkomst {
 const rond5 = (n: number) => Math.max(5, Math.round(n / 5) * 5)
 
 /**
- * Slimme studieplanning:
+ * Slimme studieplanning ("blokken"):
  * - vroegste deadline eerst
- * - leerwerk gespreid over de dagen ervóór (toets tot 7 dagen, groot examen tot 10, taak tot 4)
- * - altijd een herhaling op de dag vóór een toets
- * - nooit meer dan je beschikbare tijd per dag, max. 2 blokken per vak per dag
+ * - leerwerk zo dicht mogelijk vóór de toets: de dag ervoor eerst, dan de dag daarvoor, …
+ *   zodat elke dag rond één of twee vakken draait in plaats van overal een beetje
+ * - toets tot 7 dagen terug, groot examen tot 10, taak tot 4
+ * - nooit meer dan je beschikbare tijd per dag, geen blokjes korter dan 15 minuten
  */
 export function maakPlan({ items, klaar, sessies, voorkeur, vandaag }: PlanInvoer): PlanUitkomst {
   const start = datum(vandaag)
@@ -52,52 +53,32 @@ export function maakPlan({ items, klaar, sessies, voorkeur, vandaag }: PlanInvoe
   for (const item of relevant) {
     let rest = nodigeTijd(item) - (gedaan.get(item.id) ?? 0)
     if (rest <= 0) continue
+    const groot = nodigeTijd(item) >= 240
+    const venster = item.type === 'taak' ? 4 : groot ? 10 : 7
+    const zelfdeDag = Math.max(1, relevant.filter((x) => x.type === 'toets' && x.datum === item.datum).length)
+    const plafond = item.type === 'taak' ? 60 : Math.max(45, Math.round((groot ? 180 : 90) / zelfdeDag))
     const deadline = datum(item.datum)
-    const venster = item.type === 'taak' ? 4 : nodigeTijd(item) >= 240 ? 10 : 7
     const dagen: string[] = []
-    for (let k = venster; k >= 1; k--) {
+    for (let k = 1; k <= venster; k++) {
       const d = addDays(deadline, -k)
       if (differenceInCalendarDays(d, start) >= 0) dagen.push(iso(d))
     }
-    if (!dagen.length) { tekort.push({ item, minuten: rest }); continue }
-
-    const blokken = new Map<string, number>()
-    const zet = (d: string, min: number) => {
-      const m = Math.min(min, capVan(d), rest)
-      if (m < 15 && m < rest) return 0
-      if (m <= 0) return 0
-      const r = rond5(m)
-      const echt = Math.min(r, capVan(d))
-      if (echt <= 0) return 0
+    const zet = (d: string, wil: number) => {
+      const m = Math.min(wil, capVan(d), rest)
+      if (m <= 0 || (m < 15 && m < rest)) return
+      const echt = Math.min(rond5(m), capVan(d), rest)
+      if (echt <= 0) return
       cap.set(d, capVan(d) - echt)
       rest -= echt
-      blokken.set(d, (blokken.get(d) ?? 0) + 1)
       const sleutel = `${item.id}|${d}`
       const bestaand = uit.get(sleutel)
       if (bestaand) bestaand.minuten += echt
       else uit.set(sleutel, { item_id: item.id, datum: d, minuten: echt })
-      return echt
     }
-
-    // 1. herhaling op de laatste dag
-    if (item.type === 'toets') zet(dagen[dagen.length - 1], Math.min(45, Math.ceil(rest / 3)))
-
-    // 2. rest spreiden: telkens de dag met de meeste vrije tijd, liefst nog niet gebruikt
-    let veiligheid = 200
-    while (rest > 0 && veiligheid-- > 0) {
-      let beste: string | null = null
-      let score = -Infinity
-      dagen.forEach((d, idx) => {
-        const vrij = capVan(d)
-        const b = blokken.get(d) ?? 0
-        if (vrij < 15 || b >= 2) return
-        const s = vrij - b * 45 + idx * 2 // lichte voorkeur voor later (dichter bij de toets)
-        if (s > score) { score = s; beste = d }
-      })
-      if (!beste) break
-      const blok = item.type === 'taak' ? Math.min(rest, 60) : Math.min(rest, 60, Math.max(30, Math.ceil(rest / dagen.length / 5) * 5))
-      if (!zet(beste, blok)) break
-    }
+    // 1. van de dag vóór de toets terug in de tijd, met een plafond per dag
+    for (const d of dagen) { if (rest <= 0) break; zet(d, plafond) }
+    // 2. wat overblijft: bestaande blokken verlengen of vrije tijd opvullen
+    for (const d of dagen) { if (rest <= 0) break; zet(d, rest) }
     if (rest > 0) tekort.push({ item, minuten: rest })
   }
 

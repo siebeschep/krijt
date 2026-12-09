@@ -87,9 +87,9 @@ function Gebruikers() {
                   <td className="text-muted md:px-3">{ROL_LABEL[p.rol]}</td>
                   <td className="text-muted md:px-3">{p.rol === 'ouder' ? kids.join(', ') : basis.klas.get(p.klas_id ?? '')?.naam ?? ''}</td>
                   <td className="w-full truncate text-xs text-muted md:w-auto md:px-3 md:text-sm">{emails.data?.[p.id] ?? ''}</td>
-                  <td className="ml-auto md:px-3 md:text-right">
+                  <td className="ml-auto whitespace-nowrap md:px-3 md:text-right">
                     <Knop variant="kaal" klein onClick={() => setBewerk(p)}>Bewerken</Knop>
-                    {p.id !== ik.id && <Knop variant="kaal" klein onClick={() => setWis(p)} aria-label={`${naam(p)} verwijderen`}><Trash2 className="size-4 text-muted" /></Knop>}
+                    {p.id !== ik.id ? <Knop variant="kaal" klein onClick={() => setWis(p)} aria-label={`${naam(p)} verwijderen`}><Trash2 className="size-4 text-muted" /></Knop> : <span className="inline-block w-10" />}
                   </td>
                 </tr>
               )

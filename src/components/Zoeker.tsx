@@ -75,7 +75,7 @@ export function Zoeker({ open, sluit }: { open: boolean; sluit: () => void }) {
           <Search className="size-5 text-muted" />
           <input ref={invoer} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={toets}
             placeholder="Zoek een vak, taak, persoon of actie…" aria-label="Zoeken"
-            className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted" />
+            className="h-14 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-muted" />
           <kbd className="hidden rounded-md border border-line px-1.5 text-[11px] text-muted md:inline">Esc</kbd>
         </div>
         <ul className="max-h-[60dvh] overflow-y-auto p-2" role="listbox">

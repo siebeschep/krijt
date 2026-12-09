@@ -21,9 +21,9 @@ export function ItemRij({ item, klaar, toonDatum, open }: { item: AgendaItem; kl
       onClick={() => open(item)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open(item)}>
       {afvinkbaar ? (
         <Vinkje aan={!!klaar} label={`${item.titel} afvinken`} uit={rol !== 'leerling'} onClick={() => zet.mutate({ itemId: item.id, klaar: !klaar })} />
-      ) : (
+      ) : doel ? (
         <span className="size-6 shrink-0" />
-      )}
+      ) : null}
       <VakBlok vak={vak} />
       <div className="min-w-0 flex-1">
         <p className={cn('truncate font-medium', klaar && 'line-through')}>{item.titel}</p>

@@ -89,8 +89,8 @@ export function Layout() {
         <div className="px-5 pt-5 pb-4"><Logo /></div>
         <div className="px-3">
           <button onClick={() => setZoek(true)} className="flex h-10 w-full items-center gap-2 rounded-xl border border-line bg-bg px-3 text-sm text-muted hover:text-ink">
-            <Search className="size-4" /> Zoeken of springen…
-            <kbd className="ml-auto rounded-md border border-line px-1.5 text-[11px]">Ctrl K</kbd>
+            <Search className="size-4 shrink-0" /> <span className="truncate">Zoeken…</span>
+            <kbd className="ml-auto rounded-md border border-line px-1.5 text-[11px] whitespace-nowrap">Ctrl K</kbd>
           </button>
         </div>
         {rol === 'ouder' && <div className="px-3 pt-3"><KindKiezer /></div>}

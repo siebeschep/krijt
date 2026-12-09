@@ -182,7 +182,7 @@ export function Vandaag() {
           )}
           <Kaart titel={beheert ? 'Komende taken en toetsen' : 'Komt eraan'}
             actie={<Link to={doel ? '/taken' : '/agenda'} className="inline-flex items-center gap-1 text-sm font-medium text-bord">Alles <ArrowRight className="size-3.5" /></Link>}>
-            {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, rol === 'admin' ? 10 : 20)} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
+            {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, 12)} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
           </Kaart>
         </div>
 
@@ -206,7 +206,7 @@ export function Vandaag() {
               ) : (
                 <div className="flex items-center gap-3 rounded-xl bg-bord-soft p-3">
                   <Sparkles className="size-5 shrink-0 text-bord" />
-                  <p className="text-sm">Laat Krijt je leerwerk spreiden over de komende dagen.</p>
+                  <p className="text-sm">{rol === 'leerling' ? 'Laat Krijt je leerwerk spreiden over de komende dagen.' : `${doel.voornaam} heeft vandaag niets gepland.`}</p>
                   {rol === 'leerling' && <Link to="/planner" className="ml-auto shrink-0 text-sm font-semibold text-bord">Plan</Link>}
                 </div>
               )}

@@ -14,7 +14,7 @@ export function Punten() {
 
 /* ═════════ Leerling / ouder ═════════ */
 function Sparkline({ waarden }: { waarden: number[] }) {
-  if (waarden.length < 2) return <span className="w-14" />
+  if (waarden.length < 2) return <span className="hidden w-14 shrink-0 sm:block" />
   const w = 56, h = 20
   const pts = waarden.map((v, i) => `${(i / (waarden.length - 1)) * w},${h - (Math.max(0, Math.min(100, v)) / 100) * h}`).join(' ')
   return (
@@ -236,7 +236,7 @@ function PuntenIngeven() {
         acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Evaluatie</Knop>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Keuze value={lgId} onChange={(e) => kiesLg(e.target.value)} className="!h-10 w-auto max-w-full" aria-label="Vak en klas">
+        <Keuze value={lgId} onChange={(e) => kiesLg(e.target.value)} className="!h-10 !w-auto max-w-full" aria-label="Vak en klas">
           {mijn.map((l) => <option key={l.id} value={l.id}>{basis.vak.get(l.vak_id)?.naam} · {basis.klas.get(l.klas_id)?.naam}</option>)}
         </Keuze>
         {periodes.length > 1 && <Segment waarde={periode} kies={setPeriode} opties={[{ w: 'alles', label: 'Alles' }, ...periodes.map((p) => ({ w: p, label: p }))]} />}

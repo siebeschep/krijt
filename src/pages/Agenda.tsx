@@ -86,7 +86,7 @@ export function Agenda() {
         acties={
           <>
             {rol === 'admin' && (
-              <Keuze value={klasId} onChange={(e) => setKlasId(e.target.value)} className="!h-10 w-auto" aria-label="Klas">
+              <Keuze value={klasId} onChange={(e) => setKlasId(e.target.value)} className="!h-10 !w-auto" aria-label="Klas">
                 {basis.klassen.map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}
               </Keuze>
             )}
