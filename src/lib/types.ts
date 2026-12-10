@@ -27,6 +27,10 @@ export interface Roosterwijziging {
   lokaal: string | null
   vervanger_id: string | null
   opmerking: string | null
+  /** wijzigingen die samen (voor een periode) zijn ingepland */
+  reeks?: string | null
+  /** een verplaatste les: 'vervalt' en 'extra' met dezelfde koppel */
+  koppel?: string | null
 }
 
 export interface AgendaItem {

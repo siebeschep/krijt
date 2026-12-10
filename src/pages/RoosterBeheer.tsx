@@ -4,8 +4,10 @@ import { AlertTriangle, CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide
 import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
-import { cn, dagLabel, DAGEN, ISO_WEEKDAG, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
-import { LeerkrachtKiezer, LesStatus, PauzeBalk, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { cn, dagLabel, DAGEN, DAGEN_KORT, fmt, ISO_WEEKDAG, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
+import type { Roosterwijziging } from '../lib/types'
+import { LeerkrachtKiezer, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
+import { LesuurVenster } from '../components/LesuurVenster'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 type Deel = 'week' | 'dag' | 'uren'
@@ -202,34 +204,35 @@ function Weekrooster({ klasId }: { klasId: string }) {
         <p className="mt-1 text-xs text-muted">* = andere leerkrachten dan bij het vak</p>
       </Kaart>
 
-      <Venster open={!!cel} sluit={() => setCel(null)} titel={cel ? `${DAGEN[cel.wd][0].toUpperCase()}${DAGEN[cel.wd].slice(1)}, ${cel.u}e lesuur` : ''}
-        voet={<><Knop variant="rand" onClick={() => setCel(null)}>Annuleren</Knop><Knop onClick={bewaar} bezig={bezig}>Opslaan</Knop></>}>
-        <div className="space-y-4">
-          <p className="text-sm text-muted">Dit verandert het vaste rooster van {basis.klas.get(klasId)?.naam} voor elke week. Voor één dag gebruik je “Wijzigingen per dag”.</p>
-          <Veld label="Vak">
-            <Keuze value={lg} onChange={(e) => kiesLg(e.target.value)}>
-              <option value="">Geen les</option>
-              {groepen.map((g) => <option key={g.id} value={g.id}>{basis.vak.get(g.vak_id)?.naam} · {lkNamen(basis.lkVanLesgroep(g.id))}</option>)}
-            </Keuze>
-          </Veld>
-          {lg && <Veld label="Lokaal"><Invoer value={lokaal} onChange={(e) => setLokaal(e.target.value)} placeholder="Bv. A12" /></Veld>}
-          {lg && (
-            <fieldset>
-              <legend className="mb-1.5 text-sm font-medium">Leerkrachten voor dit uur</legend>
-              <label className="flex min-h-11 items-center gap-2.5 text-sm">
-                <input type="radio" name="lk-modus" checked={!eigenLk} onChange={() => { setEigenLk(false); setGekozen(basis.lkVanLesgroep(lg).map((k) => k.id)) }} className="size-5 accent-[var(--bord)]" />
-                <span>Zoals bij het vak: <b className="font-semibold">{lkNamen(basis.lkVanLesgroep(lg))}</b></span>
-              </label>
-              <label className="flex min-h-11 items-center gap-2.5 text-sm">
-                <input type="radio" name="lk-modus" checked={eigenLk} onChange={() => setEigenLk(true)} className="size-5 accent-[var(--bord)]" />
-                <span>Andere of extra leerkrachten voor enkel dit uur</span>
-              </label>
-              {eigenLk && <div className="mt-2"><LeerkrachtKiezer gekozen={gekozen} zet={setGekozen} label="Leerkracht voor dit uur toevoegen" /></div>}
-            </fieldset>
-          )}
-          {waarschuwingen.map((w) => <p key={w} className="flex gap-2 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</p>)}
-        </div>
-      </Venster>
+      {cel && (
+        <LesuurVenster key={`${cel.wd}-${cel.u}`} sluit={() => setCel(null)} klasId={klasId} weekdag={cel.wd} lesuur={cel.u} start="week"
+          elkeWeek={{ bewaar, bezig, inhoud: (
+            <div className="space-y-4">
+              <Veld label="Vak">
+                <Keuze value={lg} onChange={(e) => kiesLg(e.target.value)}>
+                  <option value="">Geen les</option>
+                  {groepen.map((g) => <option key={g.id} value={g.id}>{basis.vak.get(g.vak_id)?.naam} · {lkNamen(basis.lkVanLesgroep(g.id))}</option>)}
+                </Keuze>
+              </Veld>
+              {lg && <Veld label="Lokaal"><Invoer value={lokaal} onChange={(e) => setLokaal(e.target.value)} placeholder="Bv. A12" /></Veld>}
+              {lg && (
+                <fieldset>
+                  <legend className="mb-1.5 text-sm font-medium">Leerkrachten voor dit uur</legend>
+                  <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                    <input type="radio" name="lk-modus" checked={!eigenLk} onChange={() => { setEigenLk(false); setGekozen(basis.lkVanLesgroep(lg).map((k) => k.id)) }} className="size-5 accent-[var(--bord)]" />
+                    <span>Zoals bij het vak: <b className="font-semibold">{lkNamen(basis.lkVanLesgroep(lg))}</b></span>
+                  </label>
+                  <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                    <input type="radio" name="lk-modus" checked={eigenLk} onChange={() => setEigenLk(true)} className="size-5 accent-[var(--bord)]" />
+                    <span>Andere of extra leerkrachten voor enkel dit uur</span>
+                  </label>
+                  {eigenLk && <div className="mt-2"><LeerkrachtKiezer gekozen={gekozen} zet={setGekozen} label="Leerkracht voor dit uur toevoegen" /></div>}
+                </fieldset>
+              )}
+              {waarschuwingen.map((w) => <p key={w} className="flex gap-2 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</p>)}
+            </div>
+          ) }} />
+      )}
     </div>
   )
 }
@@ -249,11 +252,21 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
   const vrijeUren = UREN().filter((u) => !lessen.some((l) => l.lesuur === u))
   const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
 
-  const [wisW, setWisW] = useState<{ id: string; tekst: string } | null>(null)
-  const wis = async (id: string) => {
-    try { check(await supabase.from('roosterwijzigingen').delete().eq('id', id)); await qc.invalidateQueries({ queryKey: ['wijzigingen'] }); meld('Wijziging verwijderd. De les staat weer zoals in het vaste rooster.') } catch (e) { meld((e as Error).message, true) }
+  const [wisW, setWisW] = useState<{ ids: string[]; tekst: string } | null>(null)
+  const wis = async (ids: string[]) => {
+    try { check(await supabase.from('roosterwijzigingen').delete().in('id', ids)); await qc.invalidateQueries({ queryKey: ['wijzigingen'] }); meld(ids.length > 1 ? `${ids.length} wijzigingen verwijderd. De lessen staan weer zoals in het vaste rooster.` : 'Wijziging verwijderd. De les staat weer zoals in het vaste rooster.') } catch (e) { meld((e as Error).message, true) }
     setWisW(null)
   }
+  // Wijzigingen die samen zijn ingepland (een periode) tonen we als één regel; de 'extra'-helft van een verplaatsing verdwijnt mee met de andere helft
+  const reeksen = (() => {
+    const m = new Map<string, Roosterwijziging[]>()
+    for (const w of wijz.data ?? []) {
+      if (w.koppel && w.soort === 'extra') continue
+      const k = w.reeks ?? w.id
+      m.set(k, [...(m.get(k) ?? []), w])
+    }
+    return [...m.values()]
+  })()
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -292,18 +305,21 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
       </Kaart>
 
       <Kaart titel="Komende wijzigingen">
-        {wijz.isLoading ? <Laden regels={3} /> : !(wijz.data ?? []).length ? <p className="text-sm text-muted">Geen wijzigingen gepland.</p> : (
+        {wijz.isLoading ? <Laden regels={3} /> : !reeksen.length ? <p className="text-sm text-muted">Geen wijzigingen gepland.</p> : (
           <ul>
-            {(wijz.data ?? []).map((w) => {
+            {reeksen.map((rijen) => {
+              const w = rijen[0]
               const lg = basis.lesgroep.get(w.lesgroep_id)
+              const wanneer = rijen.length === 1 ? `${dagLabel(w.datum, true)} · ${w.lesuur}e uur` : `${fmt(w.datum, 'd MMM')} – ${fmt(rijen[rijen.length - 1].datum, 'd MMM')} · ${rijen.length}× ${DAGEN_KORT[ISO_WEEKDAG(w.datum) % 7]} ${w.lesuur}e uur`
+              const wat = w.soort === 'vervalt' ? (w.koppel ? 'verplaatst' : 'valt weg') : w.soort === 'extra' ? (w.koppel ? 'verplaatste les' : 'extra les') : [w.lokaal && `lokaal ${w.lokaal}`, w.vervanger_id && `vervanger ${pNaam(w.vervanger_id)}`].filter(Boolean).join(', ') || 'gewijzigd'
               return (
                 <li key={w.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
                   <VakBlok vak={basis.vakVan(w.lesgroep_id)} />
                   <button className="min-w-0 flex-1 text-left" onClick={() => { setDag(w.datum) }}>
                     <p className="truncate text-sm font-medium">{basis.vakVan(w.lesgroep_id)?.naam} · {basis.klas.get(lg?.klas_id ?? '')?.naam}</p>
-                    <p className="truncate text-xs text-muted first-letter:uppercase">{dagLabel(w.datum, true)} · {w.lesuur}e uur · {w.soort === 'vervalt' ? 'valt weg' : w.soort === 'extra' ? 'extra les' : [w.lokaal && `lokaal ${w.lokaal}`, w.vervanger_id && `vervanger ${pNaam(w.vervanger_id)}`].filter(Boolean).join(', ') || 'gewijzigd'}</p>
+                    <p className="truncate text-xs text-muted first-letter:uppercase">{wanneer} · {wat}</p>
                   </button>
-                  <button type="button" onClick={() => setWisW({ id: w.id, tekst: `${basis.vakVan(w.lesgroep_id)?.naam} · ${basis.klas.get(lg?.klas_id ?? '')?.naam} · ${dagLabel(w.datum, true)} · ${w.lesuur}e uur` })} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`Wijziging ${basis.vakVan(w.lesgroep_id)?.naam} ${dagLabel(w.datum, true)} verwijderen`}><Trash2 className="size-4" /></button>
+                  <button type="button" onClick={() => setWisW({ ids: rijen.map((r) => r.id), tekst: `${basis.vakVan(w.lesgroep_id)?.naam} · ${basis.klas.get(lg?.klas_id ?? '')?.naam} · ${wanneer} · ${wat}` })} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`Wijziging ${basis.vakVan(w.lesgroep_id)?.naam} ${dagLabel(w.datum, true)} verwijderen`}><Trash2 className="size-4" /></button>
                 </li>
               )
             })}
@@ -311,11 +327,11 @@ function Dagwijzigingen({ klasId }: { klasId: string }) {
         )}
       </Kaart>
 
-      <WijzigingVenster open={!!open} sluit={() => setOpen(null)} datum={dag} klasId={klasId} les={open?.les} lesuur={open?.lesuur} />
+      {open && <LesuurVenster sluit={() => setOpen(null)} klasId={klasId} weekdag={ISO_WEEKDAG(dag)} lesuur={open.les?.lesuur ?? open.lesuur ?? 1} lesgroepId={open.les?.lesgroep_id} datum={dag} />}
       <Venster open={!!wisW} sluit={() => setWisW(null)} titel="Wijziging verwijderen?"
-        voet={<><Knop variant="rand" onClick={() => setWisW(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisW && wis(wisW.id)}>Verwijderen</Knop></>}>
+        voet={<><Knop variant="rand" onClick={() => setWisW(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisW && wis(wisW.ids)}>Verwijderen</Knop></>}>
         <p>{wisW?.tekst}</p>
-        <p className="mt-2 text-sm text-muted">De les staat daarna weer zoals in het vaste rooster. Er wordt geen bericht verstuurd; laat het de klas zelf weten als dat nodig is.</p>
+        <p className="mt-2 text-sm text-muted">De les staat daarna weer zoals in het vaste rooster; een verplaatste les verdwijnt ook van haar nieuwe plek. Er wordt geen bericht verstuurd; laat het de klas zelf weten als dat nodig is.</p>
       </Venster>
     </div>
   )

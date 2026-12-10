@@ -5,9 +5,10 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react
 import { lkNaam, useItems, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
-import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
+import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
-import { LesStatus, PauzeBalk, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
+import { LesuurVenster } from '../components/LesuurVenster'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
 import { LesDetail } from '../components/LesDetail'
 
@@ -253,13 +254,14 @@ export function Agenda() {
       <LesDetail les={detail?.les ?? null} datum={detail?.datum ?? vandaag()} items={items.data ?? []} klaar={klaar} sluit={() => setDetail(null)}
         openItem={(i) => { setDetail(null); setOpen(i) }}
         nieuwItem={() => { const x = detail; setDetail(null); setForm({ datum: x?.datum, lesgroep: x?.les.lesgroep_id, lesuur: x?.les.lesuur }) }}
-        wijzig={rol === 'admin' ? () => { const x = detail; setDetail(null); setWijzig({ datum: x!.datum, les: x!.les }) } : undefined} />
+        wijzig={detail && (rol === 'admin' || basis.lkVanLesgroep(detail.les.lesgroep_id).some((k) => k.profiel_id === ik.id)) ? () => { const x = detail; setDetail(null); setWijzig({ datum: x.datum, les: x.les }) } : undefined} />
       <ItemDetail item={open} klaar={open ? klaar?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setForm({ item: i }) }} />
       <ItemFormulier open={!!form} item={form?.item} standaardDatum={form?.datum} standaardLesgroep={form?.lesgroep} standaardLesuur={form?.lesuur}
         sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }} />
-      {rol === 'admin' && (
-        <WijzigingVenster open={!!wijzig} sluit={() => setWijzig(null)} datum={wijzig?.datum ?? vandaag()} klasId={klasId} les={wijzig?.les} lesuur={wijzig?.lesuur}
-          nieuwItem={(lg) => { const w = wijzig; setWijzig(null); setForm({ datum: w?.datum, lesgroep: lg, lesuur: w?.les?.lesuur }) }} />
+      {wijzig && (
+        <LesuurVenster sluit={() => setWijzig(null)} datum={wijzig.datum} weekdag={ISO_WEEKDAG(wijzig.datum)} lesuur={wijzig.les?.lesuur ?? wijzig.lesuur ?? 1}
+          klasId={wijzig.les ? basis.lesgroep.get(wijzig.les.lesgroep_id)?.klas_id ?? klasId : klasId} lesgroepId={wijzig.les?.lesgroep_id}
+          nieuwItem={(lg, d) => { const w = wijzig; setWijzig(null); setForm({ datum: d, lesgroep: lg, lesuur: w?.les?.lesuur ?? w?.lesuur }) }} />
       )}
     </>
   )

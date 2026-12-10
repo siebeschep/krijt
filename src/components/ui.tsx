@@ -188,10 +188,13 @@ export const Tekstvak = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAre
 /* ───────── Venster (desktop: midden, gsm: onderblad) ───────── */
 export function Venster({ open, sluit, titel, children, voet, breed }: { open: boolean; sluit: () => void; titel: string; children: ReactNode; voet?: ReactNode; breed?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  // sluit kan elke render een nieuwe functie zijn; via een ref springt de focus niet terug bij elke toetsaanslag
+  const sluitRef = useRef(sluit)
+  sluitRef.current = sluit
   useEffect(() => {
     if (!open) return
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); sluit() }
+      if (e.key === 'Escape') { e.stopPropagation(); sluitRef.current() }
       if (e.key === 'Tab' && ref.current) {
         const f = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null)
         if (!f.length) return
@@ -205,7 +208,7 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
     setTimeout(() => (ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('[data-sluit]'))?.focus(), 30)
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; vorig?.focus?.() }
-  }, [open, sluit])
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal aria-label={titel}>
