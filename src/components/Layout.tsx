@@ -111,8 +111,11 @@ export function Layout() {
     let weg = 0
     let viaMelding = 0
     // Tik op een melding: naar die plaats in de app (de service worker legt het doel klaar en stuurt een bericht)
+    let laatsteDoel = ''
     const naarMelding = (doel?: string) => {
       if (!doel || !doel.startsWith('/')) return
+      if (doel === laatsteDoel && Date.now() - viaMelding < 5000) return // al onderweg (zelfde melding via een ander kanaal)
+      laatsteDoel = doel
       viaMelding = Date.now()
       weg = 0
       nav(doel)
@@ -129,22 +132,30 @@ export function Layout() {
       } catch { /* geen cache */ }
     }
     const bericht = (e: MessageEvent) => { if (e.data && typeof e.data.krijtNaar === 'string') { naarMelding(e.data.krijtNaar); caches?.open('krijt-melding').then((c) => c.delete(`${import.meta.env.BASE_URL}__doel`)).catch(() => {}) } }
+    // iOS start de melding-afhandeling soms pas nádat de app zichtbaar is: een paar keer kijken
+    const herhaal = () => { for (const ms of [0, 300, 900, 2000, 4000]) setTimeout(volgMelding, ms) }
     const terug = () => {
       if (weg && Date.now() - weg > 10 * 60_000 && Date.now() - viaMelding > 15_000 && pad() !== '' && !document.querySelector('[role=dialog]')) nav('/', { replace: true })
       weg = 0
-      volgMelding()
+      herhaal()
     }
     const zicht = () => { if (document.visibilityState === 'hidden') weg = Date.now(); else terug() }
     const toon = (e: PageTransitionEvent) => { if (e.persisted) terug() }
     const verberg = () => { weg = Date.now() }
-    volgMelding()
+    herhaal()
     document.addEventListener('visibilitychange', zicht)
     window.addEventListener('pageshow', toon)
     window.addEventListener('pagehide', verberg)
+    window.addEventListener('focus', herhaal)
     navigator.serviceWorker?.addEventListener('message', bericht)
+    navigator.serviceWorker?.startMessages?.() // berichten van de service worker meteen doorlaten
+    let kanaal: BroadcastChannel | undefined
+    try { kanaal = new BroadcastChannel('krijt-melding'); kanaal.onmessage = bericht } catch { /* oudere browser */ }
     return () => {
       document.removeEventListener('visibilitychange', zicht); window.removeEventListener('pageshow', toon); window.removeEventListener('pagehide', verberg)
+      window.removeEventListener('focus', herhaal)
       navigator.serviceWorker?.removeEventListener('message', bericht)
+      kanaal?.close()
     }
   }, [nav])
 

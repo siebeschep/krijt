@@ -30,8 +30,10 @@ self.addEventListener('notificationclick', (e) => {
     const vensters = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const venster = vensters.find((v) => v.url.startsWith(BASIS))
     if (venster) {
-      venster.postMessage({ krijtNaar: pad })
       try { await venster.focus() } catch { /* */ }
+      // Op meerdere manieren laten weten (iOS levert niet altijd elk bericht af)
+      venster.postMessage({ krijtNaar: pad })
+      try { const k = new BroadcastChannel('krijt-melding'); k.postMessage({ krijtNaar: pad }); k.close() } catch { /* */ }
       return
     }
     await self.clients.openWindow(doel.href)
