@@ -7,6 +7,7 @@ import App from './App'
 import { SessieProvider } from './lib/data'
 import { MeldProvider } from './components/ui'
 import { Foutgrens } from './components/Foutgrens'
+import { registreer } from './lib/push'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true } },
@@ -27,3 +28,6 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+// Service worker voor pushmeldingen (enkel in de gepubliceerde app)
+if (import.meta.env.PROD) registreer()?.catch(() => { /* geen meldingen mogelijk */ })

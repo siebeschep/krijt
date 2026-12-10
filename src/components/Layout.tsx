@@ -86,6 +86,14 @@ export function Layout() {
     return [rest[0], EXAMENS, ...(planner ? [planner] : []), ...rest.slice(1)]
   }, [rol, examen])
 
+  // Getal op het app-icoon (beginscherm): ongelezen berichten en wat nog openstaat
+  const totaal = Object.values(meldingen).reduce((x, m) => x + m.n, 0)
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+    if (totaal > 0) n.setAppBadge?.(totaal).catch(() => {})
+    else n.clearAppBadge?.().catch(() => {})
+  }, [totaal])
+
   // Onthoud wie in dit tabblad is aangemeld (om in een nieuw tabblad snel verder te gaan)
   useEffect(() => { onthoudNaam(`${naam(ik)} · ${ROL_LABEL[rol]}`) }, [ik, rol])
 

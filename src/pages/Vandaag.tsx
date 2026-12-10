@@ -8,6 +8,7 @@ import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
 import { huidigeExamenperiode, useExamens, useToezichten } from '../lib/examens'
 import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
+import { MeldingenUitnodiging } from '../components/Meldingen'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
@@ -215,6 +216,7 @@ export function Vandaag() {
         )}
       />
 
+      <MeldingenUitnodiging />
       {kort.length > 0 && (
         <section aria-label="In het kort" className={cn('mb-4 grid grid-cols-2 gap-2 sm:gap-3', kort.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
           {kort.map((k) => (

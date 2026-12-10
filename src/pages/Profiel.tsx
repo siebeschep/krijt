@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { MeldingenKaart } from '../components/Meldingen'
 import { Check, LogOut } from 'lucide-react'
 import { useMij, useSessie } from '../lib/data'
 import { afmelden, supabase, vertaalFout } from '../lib/supabase'
@@ -93,6 +94,7 @@ export function Profiel() {
           </ul>
         </Kaart>
 
+        <MeldingenKaart />
         <Kaart titel="Aanmelden">
           <p className="mb-3 text-sm text-muted">{zonderEmail ? 'Je account heeft geen e-mailadres: je meldt aan met je gebruikersnaam.' : <>Je meldt aan met <b className="font-medium text-ink">{email}</b> of met een gebruikersnaam die je zelf kiest.</>}</p>
           <GebruikersnaamInvoer uid={ik.id} />
