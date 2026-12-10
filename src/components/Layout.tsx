@@ -76,18 +76,26 @@ export function Layout() {
   // Onthoud wie in dit tabblad is aangemeld (om in een nieuw tabblad snel verder te gaan)
   useEffect(() => { onthoudNaam(`${naam(ik)} · ${ROL_LABEL[rol]}`) }, [ik, rol])
 
-  // Als app op het beginscherm: na opnieuw opstarten (of na een half uur weg) altijd terug naar Vandaag
+  // Bij opnieuw openen (app of website) altijd starten op Vandaag; ook na 10 minuten weg.
+  // Uitzonderingen: herladen (⌘R) en links met ?open (bv. vanuit een melding).
   useEffect(() => {
-    const alsApp = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
-    if (!alsApp) return
-    if (!gestart) { gestart = true; if (location.pathname.replace(import.meta.env.BASE_URL, '/').replace(/\/+$/, '') !== '') nav('/', { replace: true }) }
-    let weg = 0
-    const zicht = () => {
-      if (document.visibilityState === 'hidden') weg = Date.now()
-      else if (weg && Date.now() - weg > 30 * 60_000 && !document.querySelector('[role=dialog]')) nav('/', { replace: true })
+    const pad = () => location.pathname.replace(import.meta.env.BASE_URL, '/').replace(/\/+$/, '')
+    if (!gestart) {
+      gestart = true
+      const soort = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type
+      const params = new URLSearchParams(location.search)
+      if (params.has('open')) { params.delete('open'); nav({ pathname: pad() || '/', search: params.toString() }, { replace: true }) }
+      else if (soort !== 'reload' && pad() !== '') nav('/', { replace: true })
     }
+    let weg = 0
+    const terug = () => { if (weg && Date.now() - weg > 10 * 60_000 && pad() !== '' && !document.querySelector('[role=dialog]')) nav('/', { replace: true }); weg = 0 }
+    const zicht = () => { if (document.visibilityState === 'hidden') weg = Date.now(); else terug() }
+    const toon = (e: PageTransitionEvent) => { if (e.persisted) terug() }
+    const verberg = () => { weg = Date.now() }
     document.addEventListener('visibilitychange', zicht)
-    return () => document.removeEventListener('visibilitychange', zicht)
+    window.addEventListener('pageshow', toon)
+    window.addEventListener('pagehide', verberg)
+    return () => { document.removeEventListener('visibilitychange', zicht); window.removeEventListener('pageshow', toon); window.removeEventListener('pagehide', verberg) }
   }, [nav])
 
   useEffect(() => {
