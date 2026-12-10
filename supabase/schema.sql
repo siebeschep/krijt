@@ -720,3 +720,20 @@ create policy "lezen" on public.mappen for select to authenticated using (public
 create policy "leerkracht maakt" on public.mappen for insert to authenticated with check (public.geeft_les(lesgroep_id));
 create policy "leerkracht wijzigt" on public.mappen for update to authenticated using (public.geeft_les(lesgroep_id)) with check (public.geeft_les(lesgroep_id));
 create policy "leerkracht wist" on public.mappen for delete to authenticated using (public.geeft_les(lesgroep_id));
+
+
+-- ───────── Update 005: profiel ook bij latere rol ─────────
+drop trigger if exists op_nieuwe_gebruiker on auth.users;
+create trigger op_nieuwe_gebruiker after insert or update of raw_app_meta_data on auth.users
+  for each row execute function public.nieuw_profiel();
+
+-- Herstel: accounts met een rol maar zonder profiel.
+insert into public.profielen (id, voornaam, achternaam, rol, klas_id)
+select u.id,
+       coalesce(u.raw_user_meta_data->>'voornaam', split_part(u.email, '@', 1)),
+       coalesce(u.raw_user_meta_data->>'achternaam', ''),
+       (u.raw_app_meta_data->>'rol')::public.rol,
+       nullif(u.raw_app_meta_data->>'klas_id', '')::uuid
+from auth.users u
+where u.raw_app_meta_data ? 'rol' and not exists (select 1 from public.profielen p where p.id = u.id)
+on conflict (id) do nothing;

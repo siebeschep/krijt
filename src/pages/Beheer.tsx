@@ -51,7 +51,7 @@ function Gebruikers() {
   const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as { emails: Record<string, string>; accounts?: Account[] }, staleTime: 60_000 })
   const emails = accounts.data?.emails
   const kinderen = useQuery({ queryKey: ['ouder_kind_alle'], queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[] })
-  const zonderRol = (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id) && !a.heeftRol)
+  const zonderRol = basis.profielen.length ? (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id)) : []
   const startww = new Set((accounts.data?.accounts ?? []).filter((a) => a.startwachtwoord).map((a) => a.id))
 
   const lijst = useMemo(() => {

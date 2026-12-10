@@ -42,6 +42,15 @@ Deno.serve(async (req) => {
         app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "" },
       });
       if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres bestaat al" : error.message }, 400);
+      // Profiel meteen zelf aanmaken (de rol wordt pas na het aanmaken van het account opgeslagen).
+      const { error: pErr } = await admin.from("profielen").upsert(
+        { id: data.user!.id, voornaam, achternaam: achternaam ?? "", rol, klas_id: rol === "leerling" && klas_id ? klas_id : null },
+        { onConflict: "id", ignoreDuplicates: true },
+      );
+      if (pErr) {
+        await admin.auth.admin.deleteUser(data.user!.id);
+        return json({ error: `Account kon niet volledig gemaakt worden: ${pErr.message}` }, 400);
+      }
       if (rol === "ouder" && Array.isArray(kinderen) && kinderen.length) {
         await admin.from("ouder_kind").insert(kinderen.map((k: string) => ({ ouder_id: data.user!.id, kind_id: k })));
       }
@@ -84,7 +93,7 @@ Deno.serve(async (req) => {
         if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres is al in gebruik" : error.message }, 400);
       }
       if (!bestaand) {
-        const { error } = await admin.from("profielen").insert({ id, achternaam: "", ...upd });
+        const { error } = await admin.from("profielen").upsert({ id, achternaam: "", ...upd }, { onConflict: "id" });
         if (error) return json({ error: error.message }, 400);
       } else if (Object.keys(upd).length) {
         const { error } = await admin.from("profielen").update(upd).eq("id", id);
