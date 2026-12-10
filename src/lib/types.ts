@@ -100,6 +100,9 @@ export interface Materiaal {
   les_uur: number | null
   grootte: number | null
   mime: string | null
+  /** niet zichtbaar voor leerlingen en ouders */
+  verborgen?: boolean
+  volgorde?: number | null
 }
 export interface Prikbordpost {
   id: string
@@ -125,4 +128,6 @@ export interface Map {
   ouder_id: string | null
   naam: string
   created_at: string
+  verborgen?: boolean
+  volgorde?: number | null
 }

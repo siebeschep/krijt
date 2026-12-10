@@ -109,7 +109,7 @@ export function Agenda() {
   const onderwerpVan = (d: string, l: Les) => onderwerpen.data?.get(onderwerpSleutel(l.lesgroep_id, d, l.lesuur))
   const zonderOnderwerp = (d: string, l: Les) => rol === 'leerkracht' && onderwerpen.isSuccess && l.status !== 'vervalt' && !onderwerpVan(d, l)
   const tegelStijl = (l: Les, d: string) => {
-    const kleur = l.status === 'vervalt' ? 'var(--rood)' : basis.vakVan(l.lesgroep_id)?.kleur ?? 'var(--bord)'
+    const kleur = l.status === 'vervalt' ? (l.wijziging?.koppel ? '#7c3aed' : 'var(--rood)') : basis.vakVan(l.lesgroep_id)?.kleur ?? 'var(--bord)'
     if (zonderOnderwerp(d, l)) return { background: `color-mix(in srgb, ${kleur} 4%, var(--surface))`, borderColor: `color-mix(in srgb, ${kleur} 55%, transparent)` }
     return { background: `color-mix(in srgb, ${kleur} 11%, var(--surface))`, borderLeftColor: kleur }
   }
@@ -163,7 +163,9 @@ export function Agenda() {
         <p className="-mt-3 mb-4 flex items-center gap-2 text-sm text-muted"><span className="inline-block h-4 w-6 shrink-0 rounded-md border-[1.5px] border-dashed border-muted" aria-hidden />Gestippelde lessen hebben nog geen lesonderwerp. Tik erop om het in te vullen.</p>
       )}
       {(() => {
-        const gewijzigd = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
+        // Een verplaatsing (weg + elders) telt als één wijziging
+        const alleW = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
+        const gewijzigd = alleW.filter(({ l }) => !l.wijziging?.koppel || l.status === 'vervalt' || !alleW.some((x) => x.l !== l && x.l.wijziging?.koppel === l.wijziging?.koppel))
         if (!gewijzigd.length) return null
         return (
           <section aria-label="Roosterwijzigingen deze week" className="mb-4 rounded-2xl border border-oranje/40 bg-[color-mix(in_srgb,var(--krijt)_14%,var(--surface))] px-4 py-3">
@@ -171,7 +173,7 @@ export function Agenda() {
             <ul className="mt-1 space-y-0.5 text-sm">
               {(alleWijz || gewijzigd.length <= 3 ? gewijzigd : gewijzigd.slice(0, 2)).map(({ d, l }) => (
                 <li key={l.sleutel}>
-                  <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
+                  <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{l.wijziging?.koppel ? 'verplaatst' : l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
                   {wijzigingTekst(l, pNaam) && <span className="text-muted"> – {wijzigingTekst(l, pNaam)}</span>}
                 </li>
               ))}

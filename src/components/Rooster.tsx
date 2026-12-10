@@ -6,8 +6,10 @@ import { cn } from '../lib/utils'
 
 export function LesStatus({ les, klein }: { les: Les; klein?: boolean }) {
   if (les.status === 'normaal') return null
-  const kleur = les.status === 'vervalt' ? 'bg-rood-soft text-rood' : les.status === 'extra' ? 'bg-bord-soft text-bord' : 'bg-[color-mix(in_srgb,var(--krijt)_35%,transparent)] text-oranje'
-  return <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 font-semibold whitespace-nowrap', klein ? 'h-5 text-[10px]' : 'h-6 text-xs', kleur)}>{STATUS_LABEL[les.status]}</span>
+  // Een verplaatste les (weg op het ene uur, erbij op het andere) is één wijziging: "Verplaatst"
+  const verplaatst = !!les.wijziging?.koppel
+  const kleur = verplaatst ? 'bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] text-[#6d28d9] dark:text-[#c4b5fd]' : les.status === 'vervalt' ? 'bg-rood-soft text-rood' : les.status === 'extra' ? 'bg-bord-soft text-bord' : 'bg-[color-mix(in_srgb,var(--krijt)_35%,transparent)] text-oranje'
+  return <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 font-semibold whitespace-nowrap', klein ? 'h-5 text-[10px]' : 'h-6 text-xs', kleur)}>{verplaatst ? 'Verplaatst' : STATUS_LABEL[les.status]}</span>
 }
 
 /** Uitleg onder een gewijzigde les: lokaal, vervanger, opmerking. */
@@ -17,7 +19,7 @@ export function wijzigingTekst(les: Les, profielNaam: (id: string) => string) {
   const delen: string[] = []
   if (w.lokaal && les.slot && w.lokaal !== les.slot.lokaal) delen.push(`lokaal ${w.lokaal}`)
   if (w.vervanger_id) delen.push(`vervanging: ${profielNaam(w.vervanger_id)}`)
-  if (w.opmerking) delen.push(w.opmerking)
+  if (w.opmerking) delen.push(w.koppel ? w.opmerking.replace(/^Verplaatst /, '') : w.opmerking)
   return delen.join(' · ')
 }
 

@@ -143,7 +143,9 @@ function ScoreCel({ evaluatie, leerlingId, leerlingNaam, waarde, rij, kol, bewaa
     setStatus((await bewaar(evaluatie, leerlingId, v)) ? 'ok' : 'fout')
     setTimeout(() => setStatus((s) => (s === 'fout' ? s : null)), 1200)
   }
-  const ga = (dr: number, dk: number) => document.querySelector<HTMLInputElement>(`[data-cel="${rij + dr}-${kol + dk}"]`)?.focus()
+  const cel = (r: number, k: number) => document.querySelector<HTMLInputElement>(`[data-cel="${r}-${k}"]`)
+  const ga = (dr: number, dk: number) => cel(rij + dr, kol + dk)?.focus()
+  const laatsteRij = () => { let r = rij; while (cel(r + 1, kol)) r++; return r }
   const getal = Number(v.replace(',', '.'))
   const pct = v.trim() && !Number.isNaN(getal) ? (getal / evaluatie.max_score) * 100 : null
   return (
@@ -152,7 +154,12 @@ function ScoreCel({ evaluatie, leerlingId, leerlingNaam, waarde, rij, kol, bewaa
       onChange={(e) => setV(e.target.value.replace(/[^0-9.,]/g, ''))}
       onBlur={opslaan} onFocus={(e) => e.target.select()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); ga(1, 0) }
+        // Tab: naar de volgende leerling (onder), Enter: naar de volgende toets (rechts)
+        if (e.key === 'Tab' && !e.shiftKey) { const n = cel(rij + 1, kol) ?? cel(0, kol + 1); if (n) { e.preventDefault(); n.focus() } }
+        if (e.key === 'Tab' && e.shiftKey) { const n = cel(rij - 1, kol) ?? (kol > 0 ? cel(laatsteRij(), kol - 1) : null); if (n) { e.preventDefault(); n.focus() } }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (cel(rij, kol + 1) ?? cel(rij + 1, 0))?.focus() }
+        if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); ga(0, -1) }
+        if (e.key === 'ArrowDown') { e.preventDefault(); ga(1, 0) }
         if (e.key === 'ArrowUp') { e.preventDefault(); ga(-1, 0) }
         if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart ?? 0) >= v.length) ga(0, 1)
         if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart ?? 0) === 0) ga(0, -1)
@@ -251,7 +258,7 @@ function PuntenIngeven() {
 
   return (
     <>
-      <PaginaKop titel="Resultaten" sub="Typ een score; ze wordt bewaard zodra je het vak verlaat. Met Enter spring je naar de volgende leerling."
+      <PaginaKop titel="Resultaten" sub="Typ een score; ze wordt meteen bewaard. Tab gaat naar de volgende leerling, Enter naar de volgende toets."
         acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Evaluatie</Knop>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

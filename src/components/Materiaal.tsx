@@ -2,13 +2,14 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ChevronRight, ExternalLink, EyeOff, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
+  ArrowDown, ArrowUp, ChevronRight, ExternalLink, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
   Link2, MoreHorizontal, NotebookText, Pencil, Share2, Trash2, Upload,
 } from 'lucide-react'
 import { useMappen, useMaterialen, useMij, type VakMap } from '../lib/data'
-import { check, supabase } from '../lib/supabase'
+import { check, SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/supabase'
 import type { Map as MapT, Materiaal } from '../lib/types'
-import { cn, dagLabel, fmt, markdown } from '../lib/utils'
+import { cn, dagLabel, fmt } from '../lib/utils'
+import { notitieHtml, notitieTekst, RijkeTekst } from './Opmaak'
 import { Invoer, Knop, Laden, Leeg, Segment, Tekstvak, Veld, Venster, useMeld } from './ui'
 
 /* ───────── Soort bestand ───────── */
@@ -53,6 +54,7 @@ export function useOpenMateriaal() {
   const [wisVraag, setWisVraag] = useState(false)
   const [bezig, setBezig] = useState(false)
   const mag = (m: Materiaal) => rol === 'admin' || basis.geeftLes(m.lesgroep_id, ik.id)
+  const bewerkNotitie = (m: Materiaal) => { setNotitie(m); setWisVraag(false); setBewerk({ titel: m.titel, inhoud: notitieHtml(m.inhoud ?? '') }) }
   const open = async (m: Materiaal) => {
     if (m.type === 'notitie') return setNotitie(m)
     if (m.type === 'link' && m.url) return window.open(m.url, '_blank', 'noopener')
@@ -70,7 +72,7 @@ export function useOpenMateriaal() {
   const bewaar = async () => {
     if (!notitie || !bewerk) return
     if (!bewerk.titel.trim()) return meld('Geef de notitie een titel.', true)
-    if (!bewerk.inhoud.trim()) return meld('Schrijf iets in de notitie.', true)
+    if (!notitieTekst(bewerk.inhoud).trim()) return meld('Schrijf iets in de notitie.', true)
     setBezig(true)
     try {
       check(await supabase.from('materialen').update({ titel: bewerk.titel.trim(), inhoud: bewerk.inhoud }).eq('id', notitie.id))
@@ -99,46 +101,72 @@ export function useOpenMateriaal() {
       {bewerk ? (
         <div className="space-y-3">
           <Veld label="Titel"><Invoer value={bewerk.titel} maxLength={200} onChange={(e) => setBewerk({ ...bewerk, titel: e.target.value })} /></Veld>
-          <Veld label="Inhoud" hint="Gebruik ## voor een titel, - voor een lijst en **vet**."><Tekstvak value={bewerk.inhoud} onChange={(e) => setBewerk({ ...bewerk, inhoud: e.target.value })} className="min-h-56" /></Veld>
+          <div><p className="mb-1.5 text-sm font-medium">Inhoud</p><RijkeTekst waarde={bewerk.inhoud} zet={(inhoud) => setBewerk((b) => (b ? { ...b, inhoud } : b))} /></div>
         </div>
-      ) : <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: markdown(notitie?.inhoud ?? '') }} />}
+      ) : <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: notitieHtml(notitie?.inhoud ?? '') }} />}
     </Venster>
   )
-  return { open, venster }
+  return { open, venster, bewerkNotitie }
 }
 
-export function MateriaalRij({ m, open, wis, extra }: { m: Materiaal; open: (m: Materiaal) => void; wis?: (m: Materiaal) => void; extra?: string }) {
+export function MateriaalRij({ m, open, wis, menu, extra, li }: { m: Materiaal; open: (m: Materiaal) => void; wis?: (m: Materiaal) => void; menu?: (m: Materiaal) => void; extra?: string; li?: React.LiHTMLAttributes<HTMLLIElement> }) {
   const s = soort(m)
   let host = ''
   try { host = new URL(m.url ?? '').hostname.replace(/^www\./, '') } catch { /* geen link */ }
   const sub = [s.label, m.type === 'link' ? host : grootte(m.grootte), extra ?? fmt(new Date(m.created_at), 'd MMM yyyy')].filter(Boolean).join(' · ')
   return (
-    <li className="flex items-center gap-1">
-      <button type="button" onClick={() => open(m)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2"
+    <li {...li} className={cn('flex items-center gap-1 rounded-xl', li?.className)}>
+      <button type="button" onClick={() => open(m)} className={cn('flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2', m.verborgen && 'opacity-70')}
         aria-label={`${m.titel} – ${m.type === 'notitie' ? 'notitie lezen' : m.type === 'link' ? `link naar ${host}, opent in een nieuw tabblad` : `${s.label} openen`}`}>
         <SoortIcoon m={m} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium" title={m.titel}>{m.titel}</span>
-          <span className="block truncate text-xs text-muted">{sub}</span>
+          <span className="block truncate text-xs text-muted">{m.verborgen && <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-oranje"><EyeOff className="size-3" aria-hidden />Verborgen ·</span>}{sub}</span>
         </span>
         {m.type === 'link' && <ExternalLink className="size-4 shrink-0 text-muted" aria-hidden />}
       </button>
-      {wis && <button type="button" onClick={() => wis(m)} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${m.titel} verwijderen`}><Trash2 className="size-4" /></button>}
+      {menu && <button type="button" onClick={() => menu(m)} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Opties voor ${m.titel}`}><MoreHorizontal className="size-4" /></button>}
+      {!menu && wis && <button type="button" onClick={() => wis(m)} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${m.titel} verwijderen`}><Trash2 className="size-4" /></button>}
     </li>
   )
 }
 
 /* ───────── Uploaden ───────── */
 const MAX = 50 * 1024 * 1024
-export async function uploadBestanden(bestanden: File[], doel: { lesgroepId: string; mapId?: string | null; les?: { datum: string; uur: number } | null }, voortgang?: (i: number, n: number) => void) {
+export type Voortgang = { i: number; n: number; naam: string; pct: number }
+
+/** Uploadt één bestand naar de opslag en meldt hoe ver het is (0–100). */
+async function zendBestand(pad: string, f: File, opVoortgang: (pct: number) => void): Promise<string | null> {
+  const token = (await supabase.auth.getSession()).data.session?.access_token
+  return new Promise((klaar) => {
+    const x = new XMLHttpRequest()
+    x.open('POST', `${SUPABASE_URL}/storage/v1/object/materialen/${pad.split('/').map(encodeURIComponent).join('/')}`)
+    x.setRequestHeader('apikey', SUPABASE_KEY)
+    if (token) x.setRequestHeader('Authorization', `Bearer ${token}`)
+    x.setRequestHeader('x-upsert', 'false')
+    x.setRequestHeader('cache-control', 'max-age=3600')
+    x.setRequestHeader('content-type', f.type || 'application/octet-stream')
+    x.upload.onprogress = (e) => { if (e.lengthComputable) opVoortgang(Math.round((e.loaded / e.total) * 100)) }
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) return klaar(null)
+      let m = `fout ${x.status}`
+      try { const r = JSON.parse(x.responseText); m = r.message ?? r.error ?? m } catch { /* */ }
+      klaar(m)
+    }
+    x.onerror = () => klaar('geen verbinding')
+    x.send(f)
+  })
+}
+
+export async function uploadBestanden(bestanden: File[], doel: { lesgroepId: string; mapId?: string | null; les?: { datum: string; uur: number } | null }, voortgang?: (v: Voortgang) => void) {
   const fouten: string[] = []
   let ok = 0
   for (const [i, f] of bestanden.entries()) {
-    voortgang?.(i + 1, bestanden.length)
+    voortgang?.({ i: i + 1, n: bestanden.length, naam: f.name, pct: 0 })
     if (f.size > MAX) { fouten.push(`${f.name} is groter dan 50 MB`); continue }
     const pad = `${doel.lesgroepId}/${crypto.randomUUID()}-${f.name.replace(/[^\w.\- ]+/g, '_')}`
-    const up = await supabase.storage.from('materialen').upload(pad, f, { contentType: f.type || undefined })
-    if (up.error) { fouten.push(`${f.name}: ${up.error.message}`); continue }
+    const fout = await zendBestand(pad, f, (pct) => voortgang?.({ i: i + 1, n: bestanden.length, naam: f.name, pct }))
+    if (fout) { fouten.push(`${f.name}: ${fout}`); continue }
     const titel = f.name.replace(/\.[^.]+$/, '') || f.name
     const { error } = await supabase.from('materialen').insert({
       lesgroep_id: doel.lesgroepId, map_id: doel.mapId ?? null, titel, type: 'bestand', pad, grootte: f.size, mime: f.type || null,
@@ -148,6 +176,22 @@ export async function uploadBestanden(bestanden: File[], doel: { lesgroepId: str
     ok++
   }
   return { ok, fouten }
+}
+
+/** Balk die toont hoe ver het uploaden is. */
+export function UploadBalk({ v }: { v: Voortgang }) {
+  return (
+    <div role="status" aria-live="polite" className="rounded-xl border border-bord/30 bg-bord-soft/60 px-3 py-2.5">
+      <div className="mb-1.5 flex items-center gap-2 text-sm">
+        <Upload className="size-4 shrink-0 text-bord" aria-hidden />
+        <span className="min-w-0 flex-1 truncate"><b className="font-semibold">Uploaden</b>{v.n > 1 ? ` ${v.i} van ${v.n}` : ''}: {v.naam}</span>
+        <span className="shrink-0 font-semibold text-bord num">{v.pct}%</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-surface" aria-hidden>
+        <div className="h-full rounded-full bg-bord transition-[width] duration-200" style={{ width: `${v.n > 1 ? ((v.i - 1 + v.pct / 100) / v.n) * 100 : v.pct}%` }} />
+      </div>
+    </div>
+  )
 }
 
 export async function wisMateriaal(lijst: Materiaal[]) {
@@ -165,8 +209,13 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
   const materialen = useMaterialen(lesgroepId)
   const qc = useQueryClient()
   const meld = useMeld()
-  const { open, venster } = useOpenMateriaal()
+  const { open, venster, bewerkNotitie } = useOpenMateriaal()
   const [mapVenster, setMapVenster] = useState<{ id?: string; naam: string } | null>(null)
+  const [matMenu, setMatMenu] = useState<Materiaal | null>(null)
+  const [hernoem, setHernoem] = useState<{ m: Materiaal; titel: string } | null>(null)
+  const [voortgang, setVoortgang] = useState<Voortgang | null>(null)
+  const [sleepId, setSleepId] = useState<string | null>(null)
+  const [boven, setBoven] = useState<string | null>(null)
   const [menu, setMenu] = useState<VakMap | null>(null)
   const [wisMap, setWisMap] = useState<MapT | null>(null)
   const [deel, setDeel] = useState<{ map: VakMap; met: string[] } | null>(null)
@@ -178,7 +227,8 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
   const alleMappen = mappen.data ?? []
   const alles = materialen.data ?? []
   const lessen = huidig === 'lessen'
-  const kinderen = (id: string | null) => alleMappen.filter((m) => m.ouder_id === id)
+  const volg = <T extends { volgorde?: number | null }>(a: T, b: T, na: (x: T) => string) => (a.volgorde ?? 1e9) - (b.volgorde ?? 1e9) || na(a).localeCompare(na(b), 'nl', { numeric: true })
+  const kinderen = (id: string | null) => alleMappen.filter((m) => m.ouder_id === id).sort((a, b) => volg(a, b, (x) => x.naam))
   const onder = (id: string): string[] => [id, ...kinderen(id).flatMap((k) => onder(k.id))]
   const telIn = (id: string) => { const ids = new Set(onder(id)); return alles.filter((m) => m.map_id && ids.has(m.map_id) && !m.les_datum).length + ids.size - 1 }
   const pad = useMemo(() => {
@@ -223,7 +273,7 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
   const submappen = lessen ? [] : kinderen(mapId)
   const bestanden = lessen
     ? alles.filter((m) => m.les_datum).sort((a, b) => (b.les_datum! + (b.les_uur ?? 0)).localeCompare(a.les_datum! + (a.les_uur ?? 0)))
-    : alles.filter((m) => (m.map_id ?? null) === mapId && !m.les_datum)
+    : alles.filter((m) => (m.map_id ?? null) === mapId && !m.les_datum).sort((a, b) => volg(a, b, (x) => x.titel))
   const bijLessen = alles.filter((m) => m.les_datum).length
   const ga = (id: string) => { const p = new URLSearchParams(params); if (id) p.set('map', id); else p.delete('map'); setParams(p) }
   const ververs = () => qc.invalidateQueries({ queryKey: ['vakmateriaal'] })
@@ -231,7 +281,8 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
   const upload = async (files: FileList | File[] | null) => {
     const lijst = Array.from(files ?? [])
     if (!lijst.length) return
-    const r = await uploadBestanden(lijst, { lesgroepId: doelLg, mapId }, (i, n) => n > 1 && meld(`Uploaden ${i} van ${n}…`))
+    const r = await uploadBestanden(lijst, { lesgroepId: doelLg, mapId }, setVoortgang)
+    setVoortgang(null)
     await ververs()
     if (r.ok) meld(r.ok === 1 ? '1 bestand gedeeld' : `${r.ok} bestanden gedeeld`)
     if (r.fouten.length) meld(r.fouten.join(' · '), true)
@@ -262,13 +313,55 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
     try { await wisMateriaal([m]); await ververs(); meld(`“${m.titel}” verwijderd`) } catch (e) { meld((e as Error).message, true) }
     setWisMat(null)
   }
-  const drop = (e: DragEvent) => { e.preventDefault(); setSleep(false); if (mag && !lessen) upload(e.dataTransfer.files) }
+  const drop = (e: DragEvent) => { e.preventDefault(); setSleep(false); if (mag && !lessen && e.dataTransfer.files.length) upload(e.dataTransfer.files) }
+
+  /** Bewaar een nieuwe volgorde (enkel wat veranderd is). */
+  const herorden = async (tabel: 'mappen' | 'materialen', lijst: { id: string; volgorde?: number | null }[]) => {
+    try {
+      for (const [i, x] of lijst.entries()) if (x.volgorde !== (i + 1) * 10) check(await supabase.from(tabel).update({ volgorde: (i + 1) * 10 }).eq('id', x.id))
+      await ververs()
+    } catch (e) { meld((e as Error).message, true) }
+  }
+  const verplaats = <T extends { id: string; volgorde?: number | null }>(tabel: 'mappen' | 'materialen', lijst: T[], id: string, naar: number) => {
+    const van = lijst.findIndex((x) => x.id === id)
+    if (van < 0 || naar < 0 || naar >= lijst.length || naar === van) return
+    const nieuw = [...lijst]
+    const [x] = nieuw.splice(van, 1)
+    nieuw.splice(naar, 0, x)
+    return herorden(tabel, nieuw)
+  }
+  const zetVerborgen = async (tabel: 'mappen' | 'materialen', id: string, naam: string, verborgen: boolean) => {
+    try {
+      check(await supabase.from(tabel).update({ verborgen }).eq('id', id))
+      await ververs()
+      meld(verborgen ? `“${naam}” is verborgen voor leerlingen` : `“${naam}” is weer zichtbaar voor leerlingen`)
+    } catch (e) { meld((e as Error).message, true) }
+  }
+  const bewaarTitel = async () => {
+    if (!hernoem) return
+    const titel = hernoem.titel.trim()
+    if (!titel) return meld('Geef een naam.', true)
+    try { check(await supabase.from('materialen').update({ titel }).eq('id', hernoem.m.id)); await ververs(); meld('Naam gewijzigd'); setHernoem(null) } catch (e) { meld((e as Error).message, true) }
+  }
+  // Slepen om de volgorde te veranderen (op een computer)
+  const sleepProps = <T extends { id: string; volgorde?: number | null }>(tabel: 'mappen' | 'materialen', lijst: T[], id: string, kan: boolean) => !kan ? {} : {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/krijt-' + tabel, id); e.dataTransfer.effectAllowed = 'move'; setSleepId(id) },
+    onDragEnd: () => { setSleepId(null); setBoven(null) },
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('text/krijt-' + tabel)) { e.preventDefault(); e.stopPropagation(); setBoven(id) } },
+    onDrop: (e: React.DragEvent) => {
+      const van = e.dataTransfer.getData('text/krijt-' + tabel)
+      if (!van) return
+      e.preventDefault(); e.stopPropagation(); setBoven(null); setSleepId(null)
+      verplaats(tabel, lijst, van, lijst.findIndex((x) => x.id === id))
+    },
+  }
 
   if (mappen.isLoading || materialen.isLoading) return <Laden />
   const leeg = !submappen.length && !bestanden.length && !(huidig === '' && bijLessen)
 
   return (
-    <section aria-label="Cursusmateriaal" onDragOver={(e) => { if (mag && !lessen) { e.preventDefault(); setSleep(true) } }} onDragLeave={() => setSleep(false)} onDrop={drop}
+    <section aria-label="Cursusmateriaal" onDragOver={(e) => { if (mag && !lessen && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setSleep(true) } }} onDragLeave={() => setSleep(false)} onDrop={drop}
       className={cn('rounded-2xl border bg-surface p-3 md:p-4', sleep ? 'border-bord ring-2 ring-bord/30' : 'border-line')}>
       {/* Kruimelpad + acties */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -293,6 +386,7 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
         )}
       </div>
 
+      {voortgang && <div className="mb-3"><UploadBalk v={voortgang} /></div>}
       {leeg ? (
         <Leeg icoon={<FolderOpen className="size-5" />} titel={huidig ? 'Deze map is leeg' : 'Nog geen materiaal'}
           tekst={mag ? 'Maak een map of upload bestanden: PDF, Word, PowerPoint, Excel, afbeeldingen… (max. 50 MB per bestand). Op een computer kun je ook bestanden hierheen slepen.' : 'Je leerkracht heeft hier nog niets gedeeld.'} />
@@ -302,13 +396,15 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
             <ul className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {submappen.map((m) => {
                 const menuOk = magVak && (magOp(m.lesgroep_id) || (m.gedeeld && magOp(lesgroepId)))
+                const eigenMap = magVak && magOp(m.lesgroep_id) && !m.gedeeld
                 return (
-                <li key={m.id} className="relative">
-                  <button type="button" onClick={() => ga(m.id)} className={cn('flex min-h-16 w-full items-center gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left hover:border-bord', menuOk && 'pr-10')}>
+                <li key={m.id} className={cn('relative rounded-xl', sleepId === m.id && 'opacity-50', boven === m.id && sleepId !== m.id && 'ring-2 ring-bord')} {...sleepProps('mappen', submappen, m.id, eigenMap)}>
+                  <button type="button" onClick={() => ga(m.id)} className={cn('flex min-h-16 w-full items-center gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left hover:border-bord', menuOk && 'pr-10', m.verborgen && 'border-dashed opacity-75')}>
                     <Folder className={cn('size-6 shrink-0', m.gedeeld ? 'fill-[color-mix(in_srgb,var(--bord)_25%,transparent)] text-bord' : 'fill-[color-mix(in_srgb,var(--krijt)_55%,transparent)] text-oranje')} aria-hidden />
                     <span className="min-w-0">
-                      <span className="line-clamp-2 font-medium leading-snug break-words" title={m.naam}>{m.naam}</span>
+                      <span className="line-clamp-2 font-medium leading-snug break-words hyphens-auto" title={m.naam}>{m.naam}</span>
                       <span className="block text-xs text-muted">{telIn(m.id) === 1 ? '1 item' : `${telIn(m.id)} items`}</span>
+                      {m.verborgen && <span className="flex items-center gap-1 text-[11px] leading-tight font-semibold text-oranje"><EyeOff className="size-3" aria-hidden />Verborgen voor leerlingen</span>}
                       {m.gedeeld && <span className="block text-[11px] leading-tight font-medium text-bord">Gedeeld uit {basis.klas.get(basis.lesgroep.get(m.lesgroep_id)?.klas_id ?? '')?.naam}</span>}
                       {!!m.deelMet?.length && <span className="block text-[11px] leading-tight font-medium text-bord">Ook in {m.deelMet.map((l) => basis.klas.get(basis.lesgroep.get(l)?.klas_id ?? '')?.naam).join(', ')}</span>}
                     </span>
@@ -329,7 +425,8 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
           )}
           {bestanden.length > 0 && (
             <ul className="-mx-1">
-              {bestanden.map((m) => <MateriaalRij key={m.id} m={m} open={open} wis={mag ? setWisMat : undefined}
+              {bestanden.map((m) => <MateriaalRij key={m.id} m={m} open={open} menu={mag ? setMatMenu : undefined}
+                li={{ ...sleepProps('materialen', bestanden, m.id, mag && !lessen), className: cn(sleepId === m.id && 'opacity-50', boven === m.id && sleepId !== m.id && 'ring-2 ring-bord') } as React.LiHTMLAttributes<HTMLLIElement>}
                 extra={m.les_datum ? `${dagLabel(m.les_datum, true)}${m.les_uur ? `, ${m.les_uur}e uur` : ''}` : undefined} />)}
             </ul>
           )}
@@ -345,6 +442,16 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
             {magOp(menu.lesgroep_id) && !menu.gedeeld && menu.lesgroep_id === lesgroepId && (
               <Knop variant="rand" className="justify-start" onClick={() => { setDeel({ map: menu, met: menu.deelMet ?? [] }); setMenu(null) }}><Share2 className="size-4" />Delen met andere klassen</Knop>
             )}
+            {magOp(menu.lesgroep_id) && <Knop variant="rand" className="justify-start" onClick={() => { zetVerborgen('mappen', menu.id, menu.naam, !menu.verborgen); setMenu(null) }}>{menu.verborgen ? <><Eye className="size-4" />Tonen aan leerlingen</> : <><EyeOff className="size-4" />Verbergen voor leerlingen</>}</Knop>}
+            {magOp(menu.lesgroep_id) && !menu.gedeeld && submappen.length > 1 && (() => {
+              const i = submappen.findIndex((x) => x.id === menu.id)
+              return (
+                <div className="grid grid-cols-2 gap-2">
+                  <Knop variant="rand" disabled={i <= 0} onClick={() => { verplaats('mappen', submappen, menu.id, i - 1); setMenu(null) }}><ArrowUp className="size-4" />Naar voren</Knop>
+                  <Knop variant="rand" disabled={i >= submappen.length - 1} onClick={() => { verplaats('mappen', submappen, menu.id, i + 1); setMenu(null) }}><ArrowDown className="size-4" />Naar achteren</Knop>
+                </div>
+              )
+            })()}
             {menu.gedeeld && magOp(lesgroepId) && <Knop variant="rand" className="justify-start" onClick={() => stopHier(menu)}><EyeOff className="size-4" />Niet meer tonen in {klasNaam}</Knop>}
             {magOp(menu.lesgroep_id) && <Knop variant="gevaar" className="justify-start" onClick={() => { setWisMap(menu); setMenu(null) }}><Trash2 className="size-4" />Map verwijderen</Knop>}
           </div>
@@ -390,6 +497,37 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
         voet={<><Knop variant="rand" onClick={() => setWisMat(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisMat && verwijderMat(wisMat)}>Verwijderen</Knop></>}>
         <p>“{wisMat?.titel}” verdwijnt voor iedereen van {klasNaam}{wisMat?.type === 'bestand' ? ', ook het bestand zelf' : ''}.</p>
       </Venster>
+      <Venster open={!!matMenu} sluit={() => setMatMenu(null)} titel={matMenu?.titel ?? ''}>
+        {matMenu && (() => {
+          const m = matMenu
+          const i = bestanden.findIndex((x) => x.id === m.id)
+          const sluitEn = (f: () => void) => () => { setMatMenu(null); f() }
+          return (
+            <div className="grid gap-2">
+              {m.type === 'notitie' && <Knop variant="rand" className="justify-start" onClick={sluitEn(() => bewerkNotitie(m))}><Pencil className="size-4" />Notitie bewerken</Knop>}
+              <Knop variant="rand" className="justify-start" onClick={sluitEn(() => setHernoem({ m, titel: m.titel }))}><Pencil className="size-4" />Naam wijzigen</Knop>
+              <Knop variant="rand" className="justify-start" onClick={sluitEn(() => zetVerborgen('materialen', m.id, m.titel, !m.verborgen))}>{m.verborgen ? <><Eye className="size-4" />Tonen aan leerlingen</> : <><EyeOff className="size-4" />Verbergen voor leerlingen</>}</Knop>
+              {!lessen && bestanden.length > 1 && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Knop variant="rand" disabled={i <= 0} onClick={sluitEn(() => verplaats('materialen', bestanden, m.id, i - 1))}><ArrowUp className="size-4" />Omhoog</Knop>
+                  <Knop variant="rand" disabled={i >= bestanden.length - 1} onClick={sluitEn(() => verplaats('materialen', bestanden, m.id, i + 1))}><ArrowDown className="size-4" />Omlaag</Knop>
+                </div>
+              )}
+              <Knop variant="gevaar" className="justify-start" onClick={sluitEn(() => setWisMat(m))}><Trash2 className="size-4" />Verwijderen</Knop>
+              {!lessen && bestanden.length > 1 && <p className="text-xs text-muted">Op een computer kan je ook slepen om de volgorde te veranderen.</p>}
+            </div>
+          )
+        })()}
+      </Venster>
+      <Venster open={!!hernoem} sluit={() => setHernoem(null)} titel="Naam wijzigen"
+        voet={<><Knop variant="rand" onClick={() => setHernoem(null)}>Annuleren</Knop><Knop onClick={bewaarTitel}>Opslaan</Knop></>}>
+        {hernoem && (
+          <form onSubmit={(e) => { e.preventDefault(); bewaarTitel() }}>
+            <Veld label="Naam"><Invoer value={hernoem.titel} onChange={(e) => setHernoem({ ...hernoem, titel: e.target.value })} maxLength={200} /></Veld>
+            <button type="submit" hidden />
+          </form>
+        )}
+      </Venster>
       <NieuwMateriaal open={!!nieuw} start={nieuw ?? 'link'} sluit={() => setNieuw(null)} lesgroepId={doelLg} mapId={mapId}
         waar={pad.length ? `${vakNaam} › ${pad.map((m) => m.naam).join(' › ')}` : vakNaam} />
     </section>
@@ -408,6 +546,7 @@ export function NieuwMateriaal({ open, sluit, lesgroepId, mapId, les, start = 'b
   const [inhoud, setInhoud] = useState('')
   const [bestanden, setBestanden] = useState<File[]>([])
   const [bezig, setBezig] = useState(false)
+  const [voortgang, setVoortgang] = useState<Voortgang | null>(null)
   const [vorig, setVorig] = useState(open)
   if (open !== vorig) { setVorig(open); if (open) { setType(start); setTitel(''); setUrl(''); setInhoud(''); setBestanden([]) } }
 
@@ -416,7 +555,8 @@ export function NieuwMateriaal({ open, sluit, lesgroepId, mapId, les, start = 'b
     try {
       if (type === 'bestand') {
         if (!bestanden.length) throw new Error('Kies een of meer bestanden.')
-        const r = await uploadBestanden(bestanden, { lesgroepId, mapId, les }, (i, n) => n > 1 && meld(`Uploaden ${i} van ${n}…`))
+        const r = await uploadBestanden(bestanden, { lesgroepId, mapId, les }, setVoortgang)
+        setVoortgang(null)
         if (r.fouten.length) meld(r.fouten.join(' · '), true)
         if (!r.ok) return
       } else {
@@ -427,7 +567,7 @@ export function NieuwMateriaal({ open, sluit, lesgroepId, mapId, les, start = 'b
           if (!/^https?:\/\//i.test(link)) link = 'https://' + link
           try { new URL(link) } catch { throw new Error('Dat is geen geldige link.') }
         }
-        if (type === 'notitie' && !inhoud.trim()) throw new Error('Schrijf iets in de notitie.')
+        if (type === 'notitie' && !notitieTekst(inhoud).trim()) throw new Error('Schrijf iets in de notitie.')
         check(await supabase.from('materialen').insert({
           lesgroep_id: lesgroepId, map_id: mapId ?? null, titel: t, type,
           url: type === 'link' ? link : null, inhoud: type === 'notitie' ? inhoud : null,
@@ -458,7 +598,8 @@ export function NieuwMateriaal({ open, sluit, lesgroepId, mapId, les, start = 'b
         )}
         {type !== 'bestand' && <Veld label="Titel"><Invoer value={titel} onChange={(e) => setTitel(e.target.value)} placeholder={type === 'link' ? 'Bv. Oefeningen online' : les ? 'Bv. Breng je rekenmachine mee' : ''} /></Veld>}
         {type === 'link' && <Veld label="Link"><Invoer value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url" autoCapitalize="none" /></Veld>}
-        {type === 'notitie' && <Veld label="Inhoud" hint="Gebruik ## voor een titel, - voor een lijst en **vet**."><Tekstvak value={inhoud} onChange={(e) => setInhoud(e.target.value)} className="min-h-40" /></Veld>}
+        {type === 'notitie' && <div><p className="mb-1.5 text-sm font-medium">Inhoud</p><RijkeTekst key={String(vorig)} waarde="" zet={setInhoud} /></div>}
+        {voortgang && <UploadBalk v={voortgang} />}
       </div>
     </Venster>
   )
