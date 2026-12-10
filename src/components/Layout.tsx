@@ -58,7 +58,7 @@ function Badge({ m, className }: { m?: { n: number; uitleg: string }; className?
 }
 
 const TITELS: [RegExp, string][] = [
-  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/berichten/, 'Berichten'],
+  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/rapport/, 'Rapport'], [/^\/berichten/, 'Berichten'],
   [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
 ]
 
@@ -84,7 +84,7 @@ export function Layout() {
       gestart = true
       const soort = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type
       const params = new URLSearchParams(location.search)
-      if (params.has('open')) { params.delete('open'); nav({ pathname: pad() || '/', search: params.toString() }, { replace: true }) }
+      if (params.has('open')) { params.delete('open'); nav({ pathname: pad() || '/', search: params.toString(), hash: location.hash }, { replace: true }) }
       else if (soort !== 'reload' && pad() !== '') nav('/', { replace: true })
     }
     let weg = 0
@@ -127,10 +127,10 @@ export function Layout() {
   const meerActief = !ONDERAAN.some(isOnderaan)
 
   return (
-    <div className="min-h-dvh bg-bg md:pl-64">
+    <div className="min-h-dvh bg-bg md:pl-64 print:bg-white print:pl-0">
       <a href="#inhoud" className="sr-only-focus fixed top-2 left-2 z-[70] rounded-xl bg-bord px-4 py-2 font-medium text-bord-ink">Naar de inhoud</a>
       {/* Zijbalk (laptop) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 print:!hidden flex-col border-r border-line bg-surface md:flex">
         <div className="px-5 pt-5 pb-4"><Logo /></div>
         <div className="px-3">
           <button onClick={() => setZoek(true)} className="flex h-10 w-full items-center gap-2 rounded-xl border border-line bg-bg px-3 text-sm text-muted hover:text-ink">
@@ -164,7 +164,7 @@ export function Layout() {
       </aside>
 
       {/* Bovenbalk (gsm) */}
-      <header className="pt-safe sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
+      <header className="print:hidden pt-safe sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
         <div className="flex h-14 items-center gap-2 px-4">
           <Logo klein />
           <div className="ml-auto flex items-center">
@@ -175,9 +175,9 @@ export function Layout() {
         {rol === 'ouder' && <div className="px-4 pb-2.5"><KindKiezer /></div>}
       </header>
 
-      <main id="inhoud" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 pb-[calc(6.5rem+var(--safe-b))] md:px-8 md:pt-8 md:pb-12 focus:outline-none">
+      <main id="inhoud" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 pb-[calc(6.5rem+var(--safe-b))] md:px-8 md:pt-8 md:pb-12 focus:outline-none print:max-w-none print:p-0">
         {DEMO && (
-          <p className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted">
+          <p className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted print:hidden">
             <FlaskConical className="size-4 shrink-0 text-bord" aria-hidden />
             <span><b className="font-semibold text-ink">Demo-omgeving.</b> Alle namen, punten en berichten zijn fictief.</span>
           </p>
@@ -186,7 +186,7 @@ export function Layout() {
       </main>
 
       {/* Onderbalk (gsm) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface md:hidden" aria-label="Snelmenu">
+      <nav className="print:hidden pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface md:hidden" aria-label="Snelmenu">
         <div className="grid grid-cols-5">
           {items.filter((n) => ONDERAAN.includes(n.pad)).map((n) => (
             <NavLink key={n.pad} to={n.pad} end={n.pad === '/'}

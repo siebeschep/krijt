@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { check, supabase } from './supabase'
 import type { Afwezigheid, Evaluatie, Rapportperiode } from './types'
 import { ISO_WEEKDAG, plusDagen, vandaag } from './utils'
@@ -99,4 +100,23 @@ export function schooldagen(van: string, tot: string) {
   const uit: string[] = []
   for (let d = van; d <= tot && uit.length < 60; d = plusDagen(d, 1)) if (ISO_WEEKDAG(d) <= 5) uit.push(d)
   return uit
+}
+
+/* ───────── Live ───────── */
+let teller = 0
+/** Ververst de gegeven queries zodra er in een van de tabellen iets verandert (RLS blijft gelden). */
+export function useLive(tabellen: string[], sleutels: string[]) {
+  const qc = useQueryClient()
+  const t = tabellen.join(','), k = sleutels.join(',')
+  useEffect(() => {
+    let wacht: ReturnType<typeof setTimeout> | undefined
+    const ververs = () => {
+      clearTimeout(wacht)
+      wacht = setTimeout(() => k.split(',').forEach((s) => qc.invalidateQueries({ queryKey: [s] })), 400)
+    }
+    let ch = supabase.channel(`live-${t}-${++teller}`)
+    for (const tabel of t.split(',')) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: tabel }, ververs)
+    ch.subscribe()
+    return () => { clearTimeout(wacht); supabase.removeChannel(ch) }
+  }, [t, k, qc])
 }

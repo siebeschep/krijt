@@ -238,9 +238,18 @@ function Schrijven({ open, start, sluit }: { open: boolean; start: { aan: string
         g.push({ label: 'Alle ouders', ids: basis.profielen.filter((p) => p.rol === 'ouder').map((p) => p.id) })
       }
     } else {
-      const klasIds = new Set([doel?.klas_id, ...kinderen.map((k) => k.klas_id)].filter(Boolean))
-      const lk = [...new Set(basis.lesgroepen.filter((l) => klasIds.has(l.klas_id)).flatMap((l) => [...basis.lkVanLesgroep(l.id), ...basis.rooster.filter((s) => s.lesgroep_id === l.id).flatMap((s) => basis.lkVanSlot(s))]).map((k) => k.profiel_id).filter(Boolean))] as string[]
-      g.push({ label: 'Mijn leerkrachten', ids: lk })
+      const lkVanKlas = (klasId?: string | null) => [...new Set(basis.lesgroepen.filter((l) => l.klas_id === klasId).flatMap((l) => [...basis.lkVanLesgroep(l.id), ...basis.rooster.filter((s) => s.lesgroep_id === l.id).flatMap((s) => basis.lkVanSlot(s))]).map((k) => k.profiel_id).filter(Boolean))] as string[]
+      const titularis = (klasId?: string | null) => (basis.titularissen.get(klasId ?? '') ?? []).map((id) => basis.leerkracht.get(id)?.profiel_id).filter(Boolean) as string[]
+      if (rol === 'ouder') {
+        // Per kind: de leerkrachten en de titularis van dat kind
+        for (const k of kinderen) {
+          g.push({ label: `Leerkrachten van ${k.voornaam}`, ids: lkVanKlas(k.klas_id) })
+          g.push({ label: `Titularis van ${k.voornaam}`, ids: titularis(k.klas_id) })
+        }
+      } else {
+        g.push({ label: 'Mijn leerkrachten', ids: lkVanKlas(doel?.klas_id) })
+        g.push({ label: 'Mijn titularis', ids: titularis(doel?.klas_id) })
+      }
     }
     return g.filter((x) => x.ids.length)
   }, [beheert, rol, basis, ik.id, doel, kinderen, ouderKind.data])

@@ -44,9 +44,9 @@ export function Taken() {
         <div className="rounded-2xl border border-line bg-surface p-3.5 sm:col-span-2 sm:p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <p className="text-sm text-muted">Komende 7 dagen</p>
-            <p className="text-sm font-medium num">{weekKlaar} van {week.length} af</p>
+            {week.length > 0 && <p className="text-sm font-medium num">{weekKlaar} van {week.length} af</p>}
           </div>
-          <div className="mt-3"><PctBalk pct={week.length ? (weekKlaar / week.length) * 100 : 100} kleur="var(--bord)" /></div>
+          {week.length ? <div className="mt-3"><PctBalk pct={(weekKlaar / week.length) * 100} kleur="var(--bord)" /></div> : <p className="mt-2 text-sm font-medium">Geen taken of toetsen</p>}
         </div>
         <div className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
           <p className="text-sm text-muted">Toetsen<span className="hidden sm:inline"> deze week</span></p>
