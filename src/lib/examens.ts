@@ -38,3 +38,14 @@ export function examensAlsItems(examens: Examen[], periodes: Examenperiode[], ba
     studietijd: e.studietijd ?? periodes.find((p) => p.id === e.periode_id)?.studietijd ?? 240, auteur_id: null, created_at: e.datum,
   }))
 }
+
+/** Examens (en voor leerkrachten: eigen toezichten) per dag voor de aangemelde gebruiker. */
+export function useExamenDagen(basis: Basis, opts: { rol: string; lesgroepIds: string[]; mijnLk?: string; klasId?: string }) {
+  const ids = basis.examenperiodes.filter((p) => p.tot >= plusDagen(vandaag(), -7)).map((p) => p.id)
+  const ex = useExamens(ids)
+  const tz = useToezichten(opts.rol === 'leerkracht' ? ids : [])
+  return (datum: string) => ({
+    examens: (ex.data ?? []).filter((e) => e.datum === datum && (opts.klasId ? basis.lesgroep.get(e.lesgroep_id)?.klas_id === opts.klasId : opts.lesgroepIds.includes(e.lesgroep_id))),
+    toezichten: (tz.data ?? []).filter((t) => t.datum === datum && !!opts.mijnLk && t.leerkracht_id === opts.mijnLk),
+  })
+}

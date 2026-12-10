@@ -15,6 +15,7 @@ const Taken = lazy(() => import('./pages/Taken').then((m) => ({ default: m.Taken
 const Punten = lazy(() => import('./pages/Punten').then((m) => ({ default: m.Punten })))
 const Rapport = lazy(() => import('./pages/Rapport').then((m) => ({ default: m.Rapport })))
 const Afwezigheden = lazy(() => import('./pages/Afwezigheden').then((m) => ({ default: m.Afwezigheden })))
+const Examens = lazy(() => import('./pages/Examens').then((m) => ({ default: m.Examens })))
 const Berichten = lazy(() => import('./pages/Berichten').then((m) => ({ default: m.Berichten })))
 const Vakken = lazy(() => import('./pages/Vakken').then((m) => ({ default: m.Vakken })))
 const VakDetail = lazy(() => import('./pages/Vakken').then((m) => ({ default: m.VakDetail })))
@@ -106,6 +107,7 @@ export default function App() {
           <Route path="punten" element={<Navigate to="/resultaten" replace />} />
           <Route path="rapport" element={<L c={<Rapport />} />} />
           <Route path="afwezigheden" element={<L c={<Afwezigheden />} />} />
+          <Route path="examens" element={<L c={<Examens />} />} />
           <Route path="berichten" element={<L c={<Berichten />} />} />
           <Route path="berichten/:draad" element={<L c={<Berichten />} />} />
           <Route path="vakken" element={<Enkel rollen={['leerling', 'leerkracht', 'admin']}><L c={<Vakken />} /></Enkel>} />

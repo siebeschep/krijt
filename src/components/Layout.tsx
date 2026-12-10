@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound, UserX } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound, UserX } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { useMeldingen } from '../lib/meldingen'
 import { afmelden as afmeldenTabblad, DEMO, onthoudNaam } from '../lib/supabase'
 import type { Rol } from '../lib/types'
-import { cn, naam, ROL_LABEL } from '../lib/utils'
+import { cn, naam, ROL_LABEL, vandaag } from '../lib/utils'
+import { huidigeExamenperiode } from '../lib/examens'
 import { Avatar, IconKnop, Venster } from './ui'
 import { Zoeker } from './Zoeker'
 
@@ -23,6 +24,7 @@ export function Logo({ klein }: { klein?: boolean }) {
 }
 
 interface NavItem { pad: string; label: string; icoon: typeof Home; rollen: Rol[] }
+const EXAMENS: NavItem = { pad: '/examens', label: 'Examens', icoon: ClipboardList, rollen: ['leerling', 'leerkracht', 'ouder', 'admin'] }
 const ALLE: Rol[] = ['leerling', 'leerkracht', 'ouder', 'admin']
 export const NAV: NavItem[] = [
   { pad: '/', label: 'Vandaag', icoon: Home, rollen: ALLE },
@@ -59,7 +61,7 @@ function Badge({ m, className }: { m?: { n: number; uitleg: string }; className?
 }
 
 const TITELS: [RegExp, string][] = [
-  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/rapport/, 'Rapport'], [/^\/afwezigheden/, 'Afwezigheden'], [/^\/berichten/, 'Berichten'],
+  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/rapport/, 'Rapport'], [/^\/afwezigheden/, 'Afwezigheden'], [/^\/examens/, 'Examens'], [/^\/berichten/, 'Berichten'],
   [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
 ]
 
@@ -72,7 +74,17 @@ export function Layout() {
   const [meer, setMeer] = useState(false)
   const loc = useLocation()
   const nav = useNavigate()
-  const items = NAV.filter((n) => n.rollen.includes(rol))
+  // Examenmodus: Examens komt bovenaan, de studieplanner schuift mee naar voren en Taken verdwijnt tijdens de examens
+  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14)
+  const items = useMemo(() => {
+    const lijst = NAV.filter((n) => n.rollen.includes(rol))
+    if (rol === 'admin') return [...lijst.slice(0, -1), EXAMENS, lijst[lijst.length - 1]]
+    if (!examen) return lijst
+    const tijdens = examen.van <= vandaag() && examen.lessen_verbergen
+    const rest = lijst.filter((n) => n.pad !== '/planner' && !(tijdens && n.pad === '/taken'))
+    const planner = lijst.find((n) => n.pad === '/planner')
+    return [rest[0], EXAMENS, ...(planner ? [planner] : []), ...rest.slice(1)]
+  }, [rol, examen])
 
   // Onthoud wie in dit tabblad is aangemeld (om in een nieuw tabblad snel verder te gaan)
   useEffect(() => { onthoudNaam(`${naam(ik)} · ${ROL_LABEL[rol]}`) }, [ik, rol])

@@ -393,6 +393,8 @@ export function useSessies(leerlingId?: string | null) {
     queryKey: ['sessies', leerlingId],
     enabled: !!leerlingId,
     queryFn: async () =>
-      check(await supabase.from('studiesessies').select('*').eq('leerling_id', leerlingId!).order('datum')) as Studiesessie[],
+      // Leermomenten voor een examen krijgen item_id 'ex-<examen>' (zoals de examens in de studieplanner)
+      (check(await supabase.from('studiesessies').select('*').eq('leerling_id', leerlingId!).order('datum')) as (Studiesessie & { examen_id?: string | null })[])
+        .map((s) => (s.item_id || !s.examen_id ? s : { ...s, item_id: `ex-${s.examen_id}` })),
   })
 }

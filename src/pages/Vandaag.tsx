@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarPlus, CalendarRange, ChevronRight, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, CalendarPlus, CalendarRange, ChevronRight, ClipboardList, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
 import { markeerGezien } from '../lib/gezien'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
+import { huidigeExamenperiode, useExamens, useToezichten } from '../lib/examens'
 import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
@@ -27,7 +28,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
   const wd = ISO_WEEKDAG(dag)
   const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
   const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
-  if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel={basis.vakantieOp(dag) ?? 'Geen lessen'} tekst={basis.vakantieOp(dag) ? 'Geen lessen. Geniet ervan.' : 'Geniet ervan.'} />
+  if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel={basis.vakantieOp(dag) ?? (basis.examenOp(dag) ? 'Examenperiode' : 'Geen lessen')} tekst={basis.vakantieOp(dag) ? 'Geen lessen. Geniet ervan.' : basis.examenOp(dag) ? 'Geen gewone lessen. Je examens staan bovenaan.' : 'Geniet ervan.'} />
   return (
     <ol className="space-y-1">
       {lessen.map((l, idx) => {
@@ -150,6 +151,13 @@ export function Vandaag() {
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [bewerk, setBewerk] = useState<AgendaItem | null | 'nieuw'>(null)
   const activiteitenOp = useActiviteitenOp()
+  // Examenmodus
+  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14)
+  const exAlle = useExamens(examen ? [examen.id] : [])
+  const tzAlle = useToezichten(examen && rol === 'leerkracht' ? [examen.id] : [])
+  const mijnExamens = (exAlle.data ?? []).filter((e) => lesgroepIds.includes(e.lesgroep_id) && e.datum >= vandaag())
+  const mijnLkId = basis.mijnLk(ik.id)?.id
+  const mijnToezichten = (tzAlle.data ?? []).filter((t) => t.leerkracht_id === mijnLkId && t.datum >= vandaag())
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
   // Activiteiten vandaag en de komende schooldag
   const volgendeDag = plusDagen(dag, ISO_WEEKDAG(dag) === 5 ? 3 : 1)
@@ -236,6 +244,21 @@ export function Vandaag() {
         </div>
       )}
 
+      {examen && rol !== 'admin' && (rol === 'leerkracht' ? mijnToezichten.length > 0 : mijnExamens.length > 0) && (
+        <Link to="/examens" className="mb-4 flex items-start gap-3 rounded-2xl bg-bord p-4 text-bord-ink hover:brightness-110 md:p-5">
+          <ClipboardList className="mt-0.5 size-6 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm opacity-80">{examen.naam}</span>
+            {(rol === 'leerkracht' ? mijnToezichten : mijnExamens).slice(0, 3).map((x) => (
+              <span key={x.id} className="block font-semibold">
+                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? basis.vakVan(x.lesgroep_id)?.naam : 'toezicht'} · {x.begin_tijd.slice(0, 5)}–{x.eind_tijd.slice(0, 5)}{x.lokaal ? ` · ${x.lokaal}` : ''}
+              </span>
+            ))}
+            <span className="mt-1 block text-sm opacity-80">{rol === 'leerkracht' ? `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'} te gaan` : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 opacity-80" aria-hidden />
+        </Link>
+      )}
       {binnenkort.length > 0 && (
         <ul className="mb-4 space-y-2" aria-label="Activiteiten">
           {binnenkort.map((a) => (
@@ -274,7 +297,8 @@ export function Vandaag() {
               {sessies.isLoading ? <Laden regels={1} /> : vandaagSessies.length ? (
                 <ul className="space-y-2">
                   {vandaagSessies.map((s) => {
-                    const it = (items.data ?? []).find((i) => i.id === s.item_id)
+                    const exa = s.item_id?.startsWith('ex-') ? (exAlle.data ?? []).find((e) => `ex-${e.id}` === s.item_id) : undefined
+                    const it = exa ? { titel: `Examen ${basis.vakVan(exa.lesgroep_id)?.naam ?? ''}`, lesgroep_id: exa.lesgroep_id } : (items.data ?? []).find((i) => i.id === s.item_id)
                     const vak = it ? basis.vakVan(it.lesgroep_id) : undefined
                     return (
                       <li key={s.id} className={cn('flex items-center gap-3', s.klaar && 'opacity-50')}>

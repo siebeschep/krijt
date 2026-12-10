@@ -4,6 +4,7 @@ import { addDays, startOfWeek } from 'date-fns'
 import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { markeerGezien } from '../lib/gezien'
+import { uurTekst, useExamenDagen } from '../lib/examens'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
@@ -40,6 +41,17 @@ export function Agenda() {
   const [dagIdx, setDagIdx] = useState(() => Math.min(4, Math.max(0, (datum(startDatum).getDay() + 6) % 7)))
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   const activiteitenOp = useActiviteitenOp(rol === 'admin' ? klasId : undefined)
+  const examenOp = useExamenDagen(basis, { rol, lesgroepIds: rol === 'leerkracht' ? [] : lesgroepIds, mijnLk: basis.mijnLk(ik.id)?.id, klasId: rol === 'admin' ? klasId : undefined })
+  const ExamenPillen = ({ d, groot }: { d: string; groot?: boolean }) => {
+    const { examens, toezichten } = examenOp(d)
+    if (!examens.length && !toezichten.length) return null
+    return (
+      <Link to="/examens" className={cn('mt-1 block space-y-0.5 rounded-md bg-ink/90 px-1.5 py-1 text-xs text-surface hover:bg-ink', groot && 'rounded-xl px-3 py-2 text-sm')}>
+        {examens.map((e) => <span key={e.id} className="block truncate"><b className="font-semibold">Examen {basis.vakVan(e.lesgroep_id)?.naam}</b> · {uurTekst(e)}</span>)}
+        {toezichten.map((t) => <span key={t.id} className="block truncate"><b className="font-semibold">Toezicht</b> · {uurTekst(t)}{t.lokaal ? ` · ${t.lokaal}` : ''}</span>)}
+      </Link>
+    )
+  }
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item?: AgendaItem | null; datum?: string; lesgroep?: string; lesuur?: number } | null>(params.get('nieuw') ? {} : null)
@@ -205,6 +217,7 @@ export function Agenda() {
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
                 {basis.vakantieOp(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{basis.vakantieOp(d)}</p>}
                 {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
+                <ExamenPillen d={d} />
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
               </div>
             )
@@ -263,6 +276,7 @@ export function Agenda() {
             <div className="space-y-2">
               <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
               {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
+              <ExamenPillen d={d} groot />
               {los.map((i) => (
                 <button key={i.id} onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
                   <VakBlok vak={basis.vakVan(i.lesgroep_id)} />

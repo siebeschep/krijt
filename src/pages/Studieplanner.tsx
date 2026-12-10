@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarClock, RefreshCw, Sparkles } from 'lucide-react'
 import { useItems, useMij, useSessies, useStatus } from '../lib/data'
+import { examensAlsItems, useExamens } from '../lib/examens'
 import { check, supabase } from '../lib/supabase'
 import { maakPlan, nodigeTijd, type PlanUitkomst } from '../lib/planner'
 import type { Studiesessie } from '../lib/types'
@@ -35,7 +36,14 @@ export function Studieplanner() {
   const { doel, rol, basis, lesgroepIds } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
-  const items = useItems(vandaag(), plusDagen(vandaag(), 35), lesgroepIds)
+  const gewoon = useItems(vandaag(), plusDagen(vandaag(), 35), lesgroepIds)
+  // Examens tellen mee als toetsen om voor te studeren
+  const examenperiodes = basis.examenperiodes.filter((p) => p.tot >= vandaag() && p.van <= plusDagen(vandaag(), 35))
+  const ex = useExamens(examenperiodes.map((p) => p.id))
+  const items = useMemo(() => ({
+    isLoading: gewoon.isLoading || (examenperiodes.length > 0 && ex.isLoading),
+    data: gewoon.data && [...gewoon.data, ...examensAlsItems((ex.data ?? []).filter((e) => lesgroepIds.includes(e.lesgroep_id) && e.datum >= vandaag()), examenperiodes, basis)].sort((a, b) => a.datum.localeCompare(b.datum)),
+  }), [gewoon.data, gewoon.isLoading, ex.data, ex.isLoading, lesgroepIds, basis]) // eslint-disable-line react-hooks/exhaustive-deps
   const status = useStatus(doel?.id)
   const sessies = useSessies(doel?.id)
   const [voorkeur, setVoorkeur] = useState<Record<string, number>>(doel?.studie_voorkeur ?? {})
@@ -66,7 +74,9 @@ export function Studieplanner() {
     setBezig(true)
     try {
       check(await supabase.from('studiesessies').delete().eq('leerling_id', doel.id).eq('klaar', false))
-      if (uit.sessies.length) check(await supabase.from('studiesessies').insert(uit.sessies.map((s) => ({ ...s, leerling_id: doel.id }))))
+      if (uit.sessies.length) check(await supabase.from('studiesessies').insert(uit.sessies.map((s) => (s.item_id.startsWith('ex-')
+        ? { ...s, item_id: null, examen_id: s.item_id.slice(3), leerling_id: doel.id }
+        : { ...s, leerling_id: doel.id }))))
       setTekort(uit.tekort.map((t) => ({ titel: t.item.titel, minuten: t.minuten })))
       await qc.invalidateQueries({ queryKey: ['sessies', doel.id] })
       meld(uit.sessies.length ? `Studieplan opgeslagen: ${uit.sessies.length} leermomenten, samen ${minutenTekst(uit.sessies.reduce((a, s) => a + s.minuten, 0))}` : 'Niets te plannen: geen toetsen of open taken.')
