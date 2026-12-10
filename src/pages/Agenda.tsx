@@ -4,9 +4,10 @@ import { addDays, startOfWeek } from 'date-fns'
 import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
-import type { AgendaItem } from '../lib/types'
+import type { Activiteit, AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
+import { ActiviteitPil, ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
 import { KlasOpties, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
 import { OnderwerpVenster } from '../components/Lesonderwerp'
@@ -37,6 +38,8 @@ export function Agenda() {
   const [maandag, setMaandag] = useState(() => iso(startOfWeek(datum(startDatum), { weekStartsOn: 1 })))
   const [dagIdx, setDagIdx] = useState(() => Math.min(4, Math.max(0, (datum(startDatum).getDay() + 6) % 7)))
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
+  const activiteitenOp = useActiviteitenOp(rol === 'admin' ? klasId : undefined)
+  const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item?: AgendaItem | null; datum?: string; lesgroep?: string; lesuur?: number } | null>(params.get('nieuw') ? {} : null)
   const [alleWijz, setAlleWijz] = useState(false)
@@ -198,6 +201,7 @@ export function Agenda() {
                 <p className="text-xs font-medium text-muted uppercase">{DAGEN_KORT[(k + 1) % 7]}</p>
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
                 {basis.vakantieOp(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{basis.vakantieOp(d)}</p>}
+                {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
               </div>
             )
@@ -255,6 +259,7 @@ export function Agenda() {
           return (
             <div className="space-y-2">
               <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
+              {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
               {los.map((i) => (
                 <button key={i.id} onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
                   <VakBlok vak={basis.vakVan(i.lesgroep_id)} />
@@ -295,6 +300,7 @@ export function Agenda() {
       <ItemFormulier open={!!form} item={form?.item} standaardDatum={form?.datum} standaardLesgroep={form?.lesgroep} standaardLesuur={form?.lesuur}
         sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }} />
       {snel && <OnderwerpVenster les={snel.les} datum={snel.datum} sluit={() => setSnel(null)} meer={() => { const x = snel; setSnel(null); setDetail(x) }} />}
+      <ActiviteitVenster a={activiteit} sluit={() => setActiviteit(null)} />
       {wijzig && (
         <LesuurVenster sluit={() => setWijzig(null)} datum={wijzig.datum} weekdag={ISO_WEEKDAG(wijzig.datum)} lesuur={wijzig.les?.lesuur ?? wijzig.lesuur ?? 1}
           klasId={wijzig.les ? basis.lesgroep.get(wijzig.les.lesgroep_id)?.klas_id ?? klasId : klasId} lesgroepId={wijzig.les?.lesgroep_id}

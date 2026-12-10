@@ -92,7 +92,8 @@ export function LesuurVenster({ sluit, klasId, weekdag, lesuur, datum, lesgroepI
   /** Lessen van de klas op een dag en uur (zoals ze écht doorgaan). */
   const lessenOp = (d: string, u: number) => lessenOpDag(d, ids, basis, alle).filter((l) => l.lesuur === u)
   const huidig = lessenOp(dag, lesuur)
-  const wNu = bezet ? huidig.find((l) => l.lesgroep_id === L && l.status !== 'extra')?.wijziging : huidig.find((l) => l.status === 'extra')?.wijziging
+  const wEcht = (w?: Roosterwijziging) => (w?.activiteit_id ? undefined : w)
+  const wNu = wEcht(bezet ? huidig.find((l) => l.lesgroep_id === L && l.status !== 'extra')?.wijziging : huidig.find((l) => l.status === 'extra')?.wijziging)
 
   // Vul het formulier in met wat er al gepland is (enkel bij het openen of bij een andere dag/periode)
   const vorige = useRef('')

@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, CalendarPlus, CalendarRange, ChevronRight, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
-import type { AgendaItem } from '../lib/types'
+import type { Activiteit, AgendaItem } from '../lib/types'
+import { tijdTekst } from '../lib/activiteiten'
+import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
@@ -146,6 +148,11 @@ export function Vandaag() {
   const evals = useEvaluaties(lesgroepIds)
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [bewerk, setBewerk] = useState<AgendaItem | null | 'nieuw'>(null)
+  const activiteitenOp = useActiviteitenOp()
+  const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
+  // Activiteiten vandaag en de komende schooldag
+  const volgendeDag = plusDagen(dag, ISO_WEEKDAG(dag) === 5 ? 3 : 1)
+  const binnenkort = [...new Map([...activiteitenOp(vandaag()), ...activiteitenOp(dag), ...activiteitenOp(volgendeDag)].map((a) => [a.id, a])).values()]
 
   const klaar = status.data
   const komend = (items.data ?? []).filter((i) => !(doel && klaar?.has(i.id)))
@@ -227,6 +234,24 @@ export function Vandaag() {
           ))}
         </div>
       )}
+
+      {binnenkort.length > 0 && (
+        <ul className="mb-4 space-y-2" aria-label="Activiteiten">
+          {binnenkort.map((a) => (
+            <li key={a.id}>
+              <button type="button" onClick={() => setActiviteit(a)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--krijt)_22%,var(--surface))] px-4 py-3 text-left hover:brightness-[.98]">
+                <CalendarRange className="size-5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{a.naam}</span>
+                  <span className="block text-sm text-muted"><span className="inline-block first-letter:uppercase">{a.van <= vandaag() && vandaag() <= a.tot ? 'vandaag' : dagLabel(a.van > vandaag() ? a.van : volgendeDag).toLowerCase()}</span> · {tijdTekst(a)}{a.plaats ? ` · ${a.plaats}` : ''}</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ActiviteitVenster a={activiteit} sluit={() => setActiviteit(null)} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-4">

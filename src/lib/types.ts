@@ -31,6 +31,8 @@ export interface Roosterwijziging {
   reeks?: string | null
   /** een verplaatste les: 'vervalt' en 'extra' met dezelfde koppel */
   koppel?: string | null
+  /** niet in de databank: de les valt weg door deze activiteit */
+  activiteit_id?: string
 }
 
 /** Waarover een les gaat, door de leerkracht ingevuld. */
@@ -161,4 +163,22 @@ export interface Map {
   created_at: string
   verborgen?: boolean
   volgorde?: number | null
+}
+
+/** Activiteit tijdens het schooljaar voor een deel van de school (uitstap, sportdag, stage…). */
+export interface Activiteit {
+  id: string
+  naam: string
+  van: string
+  tot: string
+  /** 'HH:MM:SS' of null voor de hele dag */
+  begin_tijd: string | null
+  eind_tijd: string | null
+  plaats: string | null
+  uitleg: string | null
+  klassen: string[]
+  jaren: string[]
+  leerlingen: string[]
+  /** begeleidende leerkrachten (leerkracht-ids) */
+  leerkrachten: string[]
 }

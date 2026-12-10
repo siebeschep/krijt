@@ -11,6 +11,7 @@ import { VakBewerken } from '../components/VakBewerken'
 import { OnderwerpOverzicht } from '../components/OnderwerpOverzicht'
 import { VakantieBeheer } from '../components/VakantieBeheer'
 import { RapportBeheer } from '../components/RapportBeheer'
+import { ActiviteitBeheer } from '../components/Activiteiten'
 import { schoonGebruikersnaam } from '../components/Gebruikersnaam'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
@@ -29,20 +30,21 @@ const wachtwoordVoorstel = () => {
   return `${w[Math.floor(Math.random() * w.length)]}-${w[Math.floor(Math.random() * w.length)]}-${Math.floor(100 + Math.random() * 900)}`
 }
 
-type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'rapporten' | 'vakanties' | 'onderwerpen' | 'prikbord'
+type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'rapporten' | 'vakanties' | 'activiteiten' | 'onderwerpen' | 'prikbord'
 
 export function Beheer() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === '#rooster' ? 'rooster' : location.hash === '#onderwerpen' ? 'onderwerpen' : location.hash === '#rapporten' ? 'rapporten' : location.hash === '#vakanties' ? 'vakanties' : 'mensen'))
+  const [tab, setTab] = useState<Tab>(() => (location.hash === '#rooster' ? 'rooster' : location.hash === '#onderwerpen' ? 'onderwerpen' : location.hash === '#rapporten' ? 'rapporten' : location.hash === '#vakanties' ? 'vakanties' : location.hash === '#activiteiten' ? 'activiteiten' : 'mensen'))
   return (
     <>
-      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, rapporten, vakanties, lesonderwerpen en het prikbord van de school." />
-      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'rapporten', label: 'Rapporten' }, { w: 'vakanties', label: 'Vakanties' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
+      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, rapporten, vakanties, activiteiten, lesonderwerpen en het prikbord van de school." />
+      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'rapporten', label: 'Rapporten' }, { w: 'vakanties', label: 'Vakanties' }, { w: 'activiteiten', label: 'Activiteiten' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
       {tab === 'mensen' && <Gebruikers />}
       {tab === 'leerkrachten' && <Leerkrachten />}
       {tab === 'rooster' && <RoosterBeheer />}
       {tab === 'klassen' && <Klassen />}
       {tab === 'rapporten' && <RapportBeheer />}
       {tab === 'vakanties' && <VakantieBeheer />}
+      {tab === 'activiteiten' && <ActiviteitBeheer />}
       {tab === 'onderwerpen' && <OnderwerpOverzicht />}
       {tab === 'prikbord' && <PrikbordBeheer />}
     </>

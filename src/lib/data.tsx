@@ -5,7 +5,7 @@ import { check, supabase } from './supabase'
 import { klasVolgorde, zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
+  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT, Activiteit } from './types'
 
 /* ───────── Sessie ───────── */
 const SessieCtx = createContext<Session | null | undefined>(undefined)
@@ -57,6 +57,8 @@ export interface Basis {
   vakanties: { id: string; naam: string; van: string; tot: string }[]
   /** naam van de vakantie op die dag (of undefined) */
   vakantieOp: (datum: string) => string | undefined
+  /** activiteiten voor een deel van de school (wat deze gebruiker mag zien) */
+  activiteiten: Activiteit[]
 }
 
 export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
@@ -68,7 +70,7 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt, vk] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt, vk, ac] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
@@ -81,7 +83,9 @@ export function useBasis(enabled = true) {
         supabase.from('pauzes').select('na_lesuur,naam').order('na_lesuur'),
         supabase.from('klastitularissen').select('klas_id,leerkracht_id'),
         supabase.from('vakanties').select('id,naam,van,tot').order('van'),
+        supabase.from('activiteiten').select('*').order('van'),
       ])
+      const activiteiten = (ac.error ? [] : ac.data) as Activiteit[]
       const vakanties = (vk.error ? [] : vk.data) as { id: string; naam: string; van: string; tot: string }[]
       const titularissen = new Map<string, string[]>()
       for (const x of (kt.error ? [] : kt.data) as { klas_id: string; leerkracht_id: string }[]) titularissen.set(x.klas_id, [...(titularissen.get(x.klas_id) ?? []), x.leerkracht_id])
@@ -121,6 +125,7 @@ export function useBasis(enabled = true) {
         titularissen,
         vakanties,
         vakantieOp: (d) => vakanties.find((x) => x.van <= d && d <= x.tot)?.naam,
+        activiteiten,
       }
     },
   })

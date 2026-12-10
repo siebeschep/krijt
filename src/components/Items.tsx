@@ -4,8 +4,9 @@ import { Clock, Trash2 } from 'lucide-react'
 import { addDays } from 'date-fns'
 import { lkNamen, useMij, useZetKlaar } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
-import type { AgendaItem, ItemType } from '../lib/types'
-import { cn, dagLabel, datum, iso, klasVolgorde, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
+import type { AgendaItem, ItemType, Roosterwijziging } from '../lib/types'
+import { lessenOpDag } from '../lib/rooster'
+import { cn, dagLabel, datum, fmt, iso, ISO_WEEKDAG, klasVolgorde, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
 import { STANDAARD_TIJD } from '../lib/planner'
 import { Invoer, Keuze, Knop, Segment, Tekstvak, TypeLabel, VakBlok, Veld, Venster, Vinkje, useMeld } from './ui'
 import { LesgroepOpties } from './Rooster'
@@ -128,11 +129,16 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState('')
   const [bevestig, setBevestig] = useState(false)
+  // Extra les (enkel bij iets nieuws): komt als roosterwijziging in het rooster van de klas
+  const [extra, setExtra] = useState(false)
+  const [ex, setEx] = useState({ lokaal: '', opmerking: '', bericht: true })
 
   useEffect(() => {
     if (!open) return
     setFout('')
     setBevestig(false)
+    setExtra(false)
+    setEx({ lokaal: '', opmerking: '', bericht: true })
     if (item) {
       setF({ lesgroep_id: item.lesgroep_id, type: item.type, titel: item.titel, datum: item.datum, lesuur: item.lesuur ? String(item.lesuur) : '', studietijd: item.studietijd ? String(item.studietijd) : '', beschrijving: item.beschrijving ?? '' })
     } else {
@@ -147,8 +153,44 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
     setF((x) => ({ ...x, lesgroep_id: id, ...(item ? {} : { datum: v.datum, lesuur: v.lesuur ? String(v.lesuur) : '' }) }))
   }
 
+  const bewaarExtra = async () => {
+    const lg = basis.lesgroep.get(f.lesgroep_id)
+    if (!lg) return setFout('Kies een vak.')
+    if (!f.lesuur) return setFout('Kies een lesuur.')
+    const uur = Number(f.lesuur)
+    if (ISO_WEEKDAG(f.datum) > 5) return setFout('Kies een schooldag.')
+    if (basis.vakantieOp(f.datum)) return setFout(`Dat is een vrije dag (${basis.vakantieOp(f.datum)}).`)
+    setFout('')
+    setBezig(true)
+    try {
+      // Heeft de klas op dat uur al les?
+      const klasLg = basis.lesgroepen.filter((l) => l.klas_id === lg.klas_id).map((l) => l.id)
+      const wijz = check(await supabase.from('roosterwijzigingen').select('*').eq('datum', f.datum)) as Roosterwijziging[]
+      const bezet = lessenOpDag(f.datum, klasLg, basis, wijz).find((l) => l.lesuur === uur && l.status !== 'vervalt')
+      if (bezet) { setBezig(false); return setFout(`${basis.klas.get(lg.klas_id)?.naam} heeft dan al ${basis.vakVan(bezet.lesgroep_id)?.naam ?? 'les'}. Kies een ander uur.`) }
+      check(await supabase.from('roosterwijzigingen').insert({ datum: f.datum, lesgroep_id: lg.id, lesuur: uur, soort: 'extra', lokaal: ex.lokaal.trim() || null, opmerking: ex.opmerking.trim() || null }))
+      await qc.invalidateQueries({ queryKey: ['wijzigingen'] })
+      const vak = basis.vak.get(lg.vak_id)?.naam ?? 'Les'
+      const klasNaam = basis.klas.get(lg.klas_id)?.naam ?? ''
+      if (ex.bericht) {
+        const leerlingen = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === lg.klas_id).map((p) => p.id)
+        const ouders = leerlingen.length ? ((await supabase.from('ouder_kind').select('ouder_id').in('kind_id', leerlingen)).data ?? []).map((r) => r.ouder_id as string) : []
+        const lk = basis.lkVanLesgroep(lg.id).map((k) => k.profiel_id).filter((x): x is string => !!x && x !== ik.id)
+        const aan = [...new Set([...leerlingen, ...ouders, ...lk])]
+        const [b, e] = LESUREN[uur] ?? ['', '']
+        if (aan.length) await supabase.rpc('stuur_bericht', {
+          p_ontvangers: aan, p_onderwerp: `Extra les ${vak} ${fmt(f.datum, 'd/M')}`,
+          p_inhoud: `Extra les ${vak} (${klasNaam}) op ${fmt(f.datum, 'EEEE d MMMM')}, ${uur}e lesuur (${b}–${e})${ex.lokaal.trim() ? ` in lokaal ${ex.lokaal.trim()}` : ''}.${ex.opmerking.trim() ? `\n\n${ex.opmerking.trim()}` : ''}\n\n${rol === 'admin' ? 'De directie' : naam(ik)}`,
+        })
+      }
+      meld(`Extra les ${vak} ingepland op ${dagLabel(f.datum).toLowerCase()}${ex.bericht ? '. Bericht verstuurd.' : ''}`)
+      sluit()
+    } catch (err) { meld((err as Error).message, true) } finally { setBezig(false) }
+  }
+
   const bewaar = async (e?: React.FormEvent) => {
     e?.preventDefault()
+    if (extra) return bewaarExtra()
     if (!f.lesgroep_id) return setFout('Kies een vak.')
     if (!f.titel.trim()) return setFout('Vul een titel in.')
     setFout('')
@@ -192,13 +234,33 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
         </>
       }>
       <form onSubmit={bewaar} className="space-y-4">
-        <Segment<ItemType> className="w-full [&>button]:flex-1" waarde={f.type} kies={(t) => setF({ ...f, type: t })}
-          opties={(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label }))} />
+        <Segment<ItemType | 'extra'> scroll className="w-full [&>button]:flex-1" waarde={extra ? 'extra' : f.type} kies={(t) => { if (t === 'extra') { setExtra(true); if (!f.lesuur) setF({ ...f, lesuur: '1' }) } else { setExtra(false); setF({ ...f, type: t }) } }}
+          opties={[...(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label })), ...(item ? [] : [{ w: 'extra' as const, label: 'Extra les' }])]} />
         <Veld label="Vak en klas">
           <Keuze value={f.lesgroep_id} onChange={(e) => kiesLesgroep(e.target.value)}>
             <LesgroepOpties lesgroepen={mijn} />
           </Keuze>
         </Veld>
+        {extra ? (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Veld label="Datum"><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+              <Veld label="Lesuur">
+                <Keuze value={f.lesuur || '1'} onChange={(e) => setF({ ...f, lesuur: e.target.value })}>
+                  {Object.keys(LESUREN).map((u) => <option key={u} value={u}>{u}e lesuur ({LESUREN[Number(u)][0]})</option>)}
+                </Keuze>
+              </Veld>
+            </div>
+            <Veld label="Lokaal (optioneel)"><Invoer value={ex.lokaal} onChange={(e) => setEx({ ...ex, lokaal: e.target.value })} maxLength={40} placeholder="Bv. A12" /></Veld>
+            <Veld label="Uitleg (optioneel)"><Tekstvak value={ex.opmerking} onChange={(e) => setEx({ ...ex, opmerking: e.target.value })} maxLength={500} className="min-h-20" placeholder="Bv. Vragenuur voor het examen" /></Veld>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-2.5">
+              <input type="checkbox" checked={ex.bericht} onChange={(e) => setEx({ ...ex, bericht: e.target.checked })} className="mt-0.5 size-5 shrink-0 accent-[var(--bord)]" />
+              <span className="text-sm"><span className="block font-medium">Bericht sturen</span><span className="text-muted">Naar de leerlingen en ouders van de klas.</span></span>
+            </label>
+            {fout && <p className="text-sm font-medium text-rood" role="alert">{fout}</p>}
+            <p className="text-xs text-muted">De extra les komt in het lessenrooster van de klas, zoals een roosterwijziging.</p>
+          </>
+        ) : (<>
         <Veld label="Titel" verplicht fout={fout}>
           <Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder={f.type === 'toets' ? 'Bv. Toets hoofdstuk 3' : f.type === 'meebrengen' ? 'Bv. Rekenmachine' : 'Bv. Oefeningen p. 40'} maxLength={200} />
         </Veld>
@@ -223,6 +285,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
           <Tekstvak value={f.beschrijving} onChange={(e) => setF({ ...f, beschrijving: e.target.value })} placeholder="Wat moeten leerlingen weten?" />
         </Veld>
         <p className="text-xs text-muted">Wordt getoond op {dagLabel(f.datum).toLowerCase()}{f.datum ? ` (${datum(f.datum).toLocaleDateString('nl-BE')})` : ''}.</p>
+        </>)}
         <button type="submit" hidden />
       </form>
     </Venster>

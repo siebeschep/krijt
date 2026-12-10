@@ -1,6 +1,7 @@
 import { lkNaam, type Basis } from './data'
 import type { Leerkracht, RoosterSlot, Roosterwijziging } from './types'
 import { ISO_WEEKDAG } from './utils'
+import { activiteitVoorLes } from './activiteiten'
 
 export interface Les {
   sleutel: string
@@ -29,8 +30,8 @@ export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis:
   const uit: Les[] = []
   for (const s of basis.rooster) {
     if (s.weekdag !== wd) continue
-    const w = zoekW(s.lesgroep_id, s.lesuur)
     const vast = basis.lkVanSlot(s)
+    const w = zoekW(s.lesgroep_id, s.lesuur) ?? activiteitVoorLes(basis, datum, s.lesuur, s.lesgroep_id, vast.map((k) => k.id))
     const mijn = alsLeerkracht
       ? vast.some((k) => k.id === alsLeerkracht) || w?.vervanger_id === alsLeerkracht
       : ids.has(s.lesgroep_id)
