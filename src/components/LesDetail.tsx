@@ -5,11 +5,12 @@ import { CalendarClock, CalendarPlus, ChevronRight, Clock, DoorOpen, Folder, Plu
 import { lkNaam, onderwerpSleutel, useLesonderwerpen, useMappen, useMaterialen, useMij } from '../lib/data'
 import { namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem, Materiaal } from '../lib/types'
-import { cn, LESUREN } from '../lib/utils'
+import { cn, LESUREN, vandaag } from '../lib/utils'
 import { fmt } from '../lib/utils'
 import { ItemRij } from './Items'
 import { MateriaalRij, NieuwMateriaal, useOpenMateriaal, wisMateriaal } from './Materiaal'
 import { LesonderwerpInvoer } from './Lesonderwerp'
+import { Aanwezigheid } from './Aanwezigheid'
 import { LesStatus, wijzigingTekst } from './Rooster'
 import { Knop, VakBlok, Venster, useMeld } from './ui'
 
@@ -77,6 +78,7 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
           </div>
 
           {mag && les.status !== 'vervalt' && <LesonderwerpInvoer key={`${les.lesgroep_id}${datum}${les.lesuur}`} les={les} datum={datum} />}
+          {mag && les.status !== 'vervalt' && klas && datum <= vandaag() && <Aanwezigheid klasId={klas.id} datum={datum} lesuur={les.lesuur} />}
 
           <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             <div className="flex items-center gap-2.5 rounded-xl bg-surface-2/70 px-3 py-2.5"><Clock className="size-4 shrink-0 text-muted" aria-hidden /><div><dt className="text-xs text-muted">Uur</dt><dd className="font-medium num">{begin}–{einde}</dd></div></div>

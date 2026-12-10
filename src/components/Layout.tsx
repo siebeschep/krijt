@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound } from 'lucide-react'
+import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound, UserX } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { useMeldingen } from '../lib/meldingen'
 import { afmelden as afmeldenTabblad, DEMO, onthoudNaam } from '../lib/supabase'
@@ -32,6 +32,7 @@ export const NAV: NavItem[] = [
   { pad: '/berichten', label: 'Berichten', icoon: Mail, rollen: ALLE },
   { pad: '/vakken', label: 'Vakken', icoon: BookOpen, rollen: ['leerling', 'leerkracht', 'admin'] },
   { pad: '/planner', label: 'Studieplanner', icoon: Sparkles, rollen: ['leerling', 'ouder'] },
+  { pad: '/afwezigheden', label: 'Afwezigheden', icoon: UserX, rollen: ALLE },
   { pad: '/beheer', label: 'Beheer', icoon: Settings2, rollen: ['admin'] },
 ]
 const ONDERAAN = ['/', '/agenda', '/resultaten', '/berichten']
@@ -58,7 +59,7 @@ function Badge({ m, className }: { m?: { n: number; uitleg: string }; className?
 }
 
 const TITELS: [RegExp, string][] = [
-  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/rapport/, 'Rapport'], [/^\/berichten/, 'Berichten'],
+  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/rapport/, 'Rapport'], [/^\/afwezigheden/, 'Afwezigheden'], [/^\/berichten/, 'Berichten'],
   [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
 ]
 

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { check, supabase } from './supabase'
 import { onderwerpSleutel, useEvaluaties, useItems, useLesonderwerpen, useMij, useOngelezen, useStatus, useWijzigingen } from './data'
 import { lessenOpDag, telWijzigingen } from './rooster'
 import { ISO_WEEKDAG, plusDagen, vandaag } from './utils'
@@ -17,6 +19,10 @@ export function useMeldingen(): Record<string, { n: number; uitleg: string }> {
   const onderwerpen = useLesonderwerpen(maandag, nu)
   const wijzWeek = useWijzigingen(maandag, nu)
   const ongelezen = useOngelezen()
+  const teWettigen = useQuery({
+    queryKey: ['afwezigheden', 'te-wettigen'], enabled: rol === 'admin', refetchInterval: 120_000,
+    queryFn: async () => check(await supabase.from('afwezigheden').select('*').eq('status', 'gemeld').order('datum', { ascending: false }).limit(500)) as unknown[],
+  })
 
   const uit: Record<string, { n: number; uitleg: string }> = {}
   const zet = (pad: string, n: number, uitleg: string) => { if (n > 0) uit[pad] = { n, uitleg } }
@@ -40,5 +46,6 @@ export function useMeldingen(): Record<string, { n: number; uitleg: string }> {
   }
   if (beheert) zet('/resultaten', (evals.data ?? []).filter((e) => !e.gepubliceerd).length, 'evaluaties nog niet gepubliceerd')
   zet('/berichten', ongelezen, 'ongelezen berichten')
+  if (rol === 'admin') zet('/afwezigheden', teWettigen.data?.length ?? 0, 'afwezigheden nog te wettigen')
   return uit
 }

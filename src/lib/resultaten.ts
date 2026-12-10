@@ -75,25 +75,23 @@ export function useAfwezigheden(van: string, tot: string, leerlingIds?: string[]
 export const REDEN: Record<string, string> = { ziek: 'Ziek', doktersattest: 'Doktersattest', familiaal: 'Familiale reden', andere: 'Andere reden' }
 export const STATUS_AFW: Record<string, string> = { gemeld: 'Nog te wettigen', gewettigd: 'Gewettigd', ongewettigd: 'Ongewettigd' }
 
-/** Halve dagen: lesuur 1–4 is voormiddag, de rest namiddag; woensdag enkel voormiddag. */
+/** Halve dagen: lesuur 1–4 is voormiddag, de rest namiddag; woensdag enkel voormiddag.
+ *  Per halve dag telt de sterkste status: doktersattest > gewettigd > ongewettigd > nog te wettigen. */
 const half = (uur: number) => (uur <= 4 ? 'vm' : 'nm')
+const RANG = { doktersattest: 4, gewettigd: 3, ongewettigd: 2, teWettigen: 1 } as const
+type Soort = keyof typeof RANG
+const soortVan = (a: Afwezigheid): Soort => (a.reden === 'doktersattest' && a.status !== 'ongewettigd' ? 'doktersattest' : a.status === 'gewettigd' ? 'gewettigd' : a.status === 'ongewettigd' ? 'ongewettigd' : 'teWettigen')
 export function telAfwezig(lijst: Afwezigheid[], leerlingId: string, van: string, tot: string) {
   const mijn = lijst.filter((a) => a.leerling_id === leerlingId && a.datum >= van && a.datum <= tot)
-  const halveDagen = (filter: (a: Afwezigheid) => boolean) => {
-    const set = new Set<string>()
-    for (const a of mijn.filter((x) => x.soort === 'afwezig' && filter(x))) {
-      if (a.lesuur == null) { set.add(`${a.datum}vm`); if (ISO_WEEKDAG(a.datum) !== 3) set.add(`${a.datum}nm`) }
-      else set.add(a.datum + half(a.lesuur))
-    }
-    return set.size
+  const dagen = new Map<string, Soort>()
+  const zet = (k: string, s: Soort) => { const o = dagen.get(k); if (!o || RANG[s] > RANG[o]) dagen.set(k, s) }
+  for (const a of mijn.filter((x) => x.soort === 'afwezig')) {
+    const s = soortVan(a)
+    if (a.lesuur == null) { zet(`${a.datum}vm`, s); if (ISO_WEEKDAG(a.datum) !== 3) zet(`${a.datum}nm`, s) }
+    else zet(a.datum + half(a.lesuur), s)
   }
-  return {
-    doktersattest: halveDagen((a) => a.reden === 'doktersattest'),
-    gewettigd: halveDagen((a) => a.status === 'gewettigd' && a.reden !== 'doktersattest'),
-    ongewettigd: halveDagen((a) => a.status === 'ongewettigd'),
-    teWettigen: halveDagen((a) => a.status === 'gemeld' && a.reden !== 'doktersattest'),
-    teLaat: mijn.filter((a) => a.soort === 'te_laat').length,
-  }
+  const tel = (s: Soort) => [...dagen.values()].filter((x) => x === s).length
+  return { doktersattest: tel('doktersattest'), gewettigd: tel('gewettigd'), ongewettigd: tel('ongewettigd'), teWettigen: tel('teWettigen'), teLaat: mijn.filter((a) => a.soort === 'te_laat').length }
 }
 /** Schooldagen (ma–vr) tussen twee data. */
 export function schooldagen(van: string, tot: string) {
