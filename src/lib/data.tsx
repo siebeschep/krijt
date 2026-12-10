@@ -61,7 +61,7 @@ export interface Basis {
   activiteiten: Activiteit[]
   /** examenperiodes (leerlingen en ouders zien enkel de gepubliceerde) */
   examenperiodes: Examenperiode[]
-  /** gepubliceerde examenperiode met verborgen lessen op die dag (of undefined) */
+  /** examenperiode met verborgen lessen op die dag (leerlingen en ouders zien enkel bekendgemaakte) */
   examenOp: (datum: string) => Examenperiode | undefined
 }
 
@@ -148,7 +148,7 @@ export function useBasis(enabled = true) {
         vakantieOp: (d) => vakanties.find((x) => x.van <= d && d <= x.tot)?.naam,
         activiteiten,
         examenperiodes,
-        examenOp: (d) => examenperiodes.find((x) => x.gepubliceerd && x.lessen_verbergen && x.van <= d && d <= x.tot),
+        examenOp: (d) => examenperiodes.find((x) => x.lessen_verbergen && x.van <= d && d <= x.tot),
       }
     },
   })

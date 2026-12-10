@@ -15,9 +15,9 @@ function sorteer(lijst: Examenperiode[]) {
   const v = vandaag()
   return [...lijst.filter((p) => p.tot >= v).sort((a, b) => a.van.localeCompare(b.van)), ...lijst.filter((p) => p.tot < v).sort((a, b) => b.van.localeCompare(a.van))]
 }
-const perDag = <T extends { datum: string }>(l: T[]) => {
+const perDag = <T extends { datum: string; begin_tijd?: string }>(l: T[]) => {
   const m = new Map<string, T[]>()
-  for (const x of l) m.set(x.datum, [...(m.get(x.datum) ?? []), x])
+  for (const x of [...l].sort((a, b) => (a.begin_tijd ?? '').localeCompare(b.begin_tijd ?? ''))) m.set(x.datum, [...(m.get(x.datum) ?? []), x])
   return [...m.entries()].sort(([a], [b]) => a.localeCompare(b))
 }
 const dagKop = (d: string) => <h3 className="mb-1.5 text-sm font-semibold first-letter:uppercase">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h3>
@@ -95,9 +95,8 @@ function ExamensLeerkracht({ periode, keuze }: { periode: Examenperiode; keuze: 
   const [tab, setTab] = useState<'toezicht' | 'rooster'>('toezicht')
   const ex = useExamens([periode.id])
   const tz = useToezichten([periode.id])
-  const mijnKlassen = useMemo(() => basis.klassen.filter((k) => basis.lesgroepen.some((l) => l.klas_id === k.id && basis.geeftLes(l.id, ik.id)) || (basis.titularissen.get(k.id) ?? []).includes(mijnLk ?? '-')), [basis, ik.id, mijnLk])
-  const [klasId, setKlasId] = useState('')
-  const klas = mijnKlassen.find((k) => k.id === klasId) ?? mijnKlassen[0]
+  // Enkel de examens van de vakken die je zelf geeft, in al je klassen
+  const mijnGroepen = useMemo(() => new Set(basis.lesgroepen.filter((l) => basis.geeftLes(l.id, ik.id)).map((l) => l.id)), [basis, ik.id])
   const mijn = (tz.data ?? []).filter((t) => t.leerkracht_id === mijnLk)
   const examensBij = (t: Toezicht) => (ex.data ?? []).filter((e) => overlapt(e, t) && (!t.lokaal || !e.lokaal || e.lokaal === t.lokaal))
   return (
@@ -126,19 +125,16 @@ function ExamensLeerkracht({ periode, keuze }: { periode: Examenperiode; keuze: 
           </Kaart>
         )
       ) : (
-        <>
-          {mijnKlassen.length > 1 && <div className="mb-3"><Keuze value={klas?.id ?? ''} onChange={(e) => setKlasId(e.target.value)} className="!h-10 !w-auto" aria-label="Klas"><KlasOpties klassen={mijnKlassen} /></Keuze></div>}
-          <RoosterLijst examens={(ex.data ?? []).filter((e) => basis.lesgroep.get(e.lesgroep_id)?.klas_id === klas?.id)} laden={ex.isLoading} />
-        </>
+        <RoosterLijst examens={(ex.data ?? []).filter((e) => mijnGroepen.has(e.lesgroep_id))} laden={ex.isLoading} toonKlas leeg="Er staan nog geen examens voor jouw vakken in deze periode." />
       )}
     </>
   )
 }
 
-function RoosterLijst({ examens, laden, bewerk, wis }: { examens: Examen[]; laden?: boolean; bewerk?: (e: Examen) => void; wis?: (e: Examen) => void }) {
+function RoosterLijst({ examens, laden, bewerk, wis, toonKlas, leeg }: { examens: Examen[]; laden?: boolean; bewerk?: (e: Examen) => void; wis?: (e: Examen) => void; toonKlas?: boolean; leeg?: string }) {
   const { basis } = useMij()
   if (laden) return <Laden regels={4} />
-  if (!examens.length) return <Kaart><Leeg icoon={<ClipboardList className="size-5" />} titel="Geen examens" tekst={bewerk ? 'Voeg het eerste examen toe.' : 'Er staan nog geen examens voor deze klas.'} /></Kaart>
+  if (!examens.length) return <Kaart><Leeg icoon={<ClipboardList className="size-5" />} titel="Geen examens" tekst={leeg ?? (bewerk ? 'Voeg het eerste examen toe.' : 'Er staan nog geen examens voor deze klas.')} /></Kaart>
   return (
     <Kaart>
       <div className="space-y-4">
@@ -150,7 +146,7 @@ function RoosterLijst({ examens, laden, bewerk, wis }: { examens: Examen[]; lade
                 <li key={e.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
                   <VakBlok vak={basis.vakVan(e.lesgroep_id)} />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{basis.vakVan(e.lesgroep_id)?.naam}</p>
+                    <p className="font-medium">{basis.vakVan(e.lesgroep_id)?.naam}{toonKlas && <span className="font-normal text-muted"> · {basis.klas.get(basis.lesgroep.get(e.lesgroep_id)?.klas_id ?? '')?.naam}</span>}</p>
                     <p className="text-sm text-muted">{uurTekst(e)}{e.lokaal ? ` · lokaal ${e.lokaal}` : ''}{e.opmerking ? ` · ${e.opmerking}` : ''}</p>
                   </div>
                   {bewerk && <Knop variant="rand" klein onClick={() => bewerk(e)} aria-label={`Examen ${basis.vakVan(e.lesgroep_id)?.naam} bewerken`}><Pencil className="size-4" /></Knop>}

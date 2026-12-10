@@ -156,7 +156,8 @@ export function Vandaag() {
   const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14, rol === 'leerkracht')
   const exAlle = useExamens(examen ? [examen.id] : [])
   const tzAlle = useToezichten(examen && rol === 'leerkracht' ? [examen.id] : [])
-  const mijnExamens = (exAlle.data ?? []).filter((e) => lesgroepIds.includes(e.lesgroep_id) && e.datum >= vandaag())
+  // Leerling/ouder: examens van de klas; leerkracht: examens van de eigen vakken
+  const mijnExamens = (exAlle.data ?? []).filter((e) => (rol === 'leerkracht' ? basis.geeftLes(e.lesgroep_id, ik.id) : lesgroepIds.includes(e.lesgroep_id)) && e.datum >= vandaag())
   const mijnLkId = basis.mijnLk(ik.id)?.id
   const mijnToezichten = (tzAlle.data ?? []).filter((t) => t.leerkracht_id === mijnLkId && t.datum >= vandaag())
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
@@ -246,17 +247,17 @@ export function Vandaag() {
         </div>
       )}
 
-      {examen && rol !== 'admin' && (rol === 'leerkracht' ? mijnToezichten.length > 0 : mijnExamens.length > 0) && (
+      {examen && rol !== 'admin' && (mijnToezichten.length > 0 || mijnExamens.length > 0) && (
         <Link to="/examens" className="mb-4 flex items-start gap-3 rounded-2xl bg-bord p-4 text-bord-ink hover:brightness-110 md:p-5">
           <ClipboardList className="mt-0.5 size-6 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block text-sm opacity-80">{examen.naam}</span>
-            {(rol === 'leerkracht' ? mijnToezichten : mijnExamens).slice(0, 3).map((x) => (
+            {[...mijnToezichten, ...mijnExamens].sort((a, b) => a.datum.localeCompare(b.datum) || a.begin_tijd.localeCompare(b.begin_tijd)).slice(0, 4).map((x) => (
               <span key={x.id} className="block font-semibold">
-                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? basis.vakVan(x.lesgroep_id)?.naam : 'toezicht'} · {x.begin_tijd.slice(0, 5)}–{x.eind_tijd.slice(0, 5)}{x.lokaal ? ` · ${x.lokaal}` : ''}
+                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? `${basis.vakVan(x.lesgroep_id)?.naam ?? ''}${rol === 'leerkracht' ? ` ${basis.klas.get(basis.lesgroep.get(x.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}` : 'toezicht'} · {x.begin_tijd.slice(0, 5)}–{x.eind_tijd.slice(0, 5)}{x.lokaal ? ` · ${x.lokaal}` : ''}
               </span>
             ))}
-            <span className="mt-1 block text-sm opacity-80">{rol === 'leerkracht' ? `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'} te gaan` : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>
+            <span className="mt-1 block text-sm opacity-80">{rol === 'leerkracht' ? [mijnExamens.length && `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} van jouw vakken`, mijnToezichten.length && `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'}`].filter(Boolean).join(' · ') : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>
           </span>
           <ChevronRight className="size-5 shrink-0 opacity-80" aria-hidden />
         </Link>

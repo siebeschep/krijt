@@ -41,14 +41,24 @@ export function Agenda() {
   const [dagIdx, setDagIdx] = useState(() => Math.min(4, Math.max(0, (datum(startDatum).getDay() + 6) % 7)))
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   const activiteitenOp = useActiviteitenOp(rol === 'admin' ? klasId : undefined)
-  const examenOp = useExamenDagen(basis, { rol, lesgroepIds: rol === 'leerkracht' ? [] : lesgroepIds, mijnLk: basis.mijnLk(ik.id)?.id, klasId: rol === 'admin' ? klasId : undefined })
+  const examenOp = useExamenDagen(basis, { rol, lesgroepIds: rol === 'leerkracht' ? basis.lesgroepen.filter((l) => basis.geeftLes(l.id, ik.id)).map((l) => l.id) : lesgroepIds, mijnLk: basis.mijnLk(ik.id)?.id, klasId: rol === 'admin' ? klasId : undefined })
   const ExamenPillen = ({ d, groot }: { d: string; groot?: boolean }) => {
     const { examens, toezichten } = examenOp(d)
     if (!examens.length && !toezichten.length) return null
     return (
-      <Link to="/examens" className={cn('mt-1 block space-y-0.5 rounded-md bg-ink/90 px-1.5 py-1 text-xs text-surface hover:bg-ink', groot && 'rounded-xl px-3 py-2 text-sm')}>
-        {examens.map((e) => <span key={e.id} className="block truncate"><b className="font-semibold">Examen {basis.vakVan(e.lesgroep_id)?.naam}</b> · {uurTekst(e)}</span>)}
-        {toezichten.map((t) => <span key={t.id} className="block truncate"><b className="font-semibold">Toezicht</b> · {uurTekst(t)}{t.lokaal ? ` · ${t.lokaal}` : ''}</span>)}
+      <Link to="/examens" className={cn('mt-1 block space-y-1 rounded-md bg-ink/90 px-1.5 py-1 text-xs text-surface hover:bg-ink', groot && 'rounded-xl px-3 py-2 text-sm')}>
+        {examens.map((e) => (
+          <span key={e.id} className="block">
+            <b className="block truncate font-semibold">Examen {basis.vakVan(e.lesgroep_id)?.naam}{rol === 'leerkracht' ? ` · ${basis.klas.get(basis.lesgroep.get(e.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}</b>
+            <span className="block truncate opacity-80 num">{uurTekst(e)}{e.lokaal ? ` · ${e.lokaal}` : ''}</span>
+          </span>
+        ))}
+        {toezichten.map((t) => (
+          <span key={t.id} className="block">
+            <b className="block font-semibold">Toezicht</b>
+            <span className="block truncate opacity-80 num">{uurTekst(t)}{t.lokaal ? ` · ${t.lokaal}` : ''}</span>
+          </span>
+        ))}
       </Link>
     )
   }
