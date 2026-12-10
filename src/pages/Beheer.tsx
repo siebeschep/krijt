@@ -3,10 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, KeyRound, Pin, PinOff, Plus, Search, Trash2, UserPlus } from 'lucide-react'
 import { lkNaam, lkNamen, useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
-import type { Profiel, Rol } from '../lib/types'
-import { cn, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD } from '../lib/utils'
+import type { Leerkracht, Profiel, Rol } from '../lib/types'
+import { cn, LESUREN, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
 import { RoosterBeheer } from './RoosterBeheer'
 import { LeerkrachtKiezer } from '../components/Rooster'
+import { VakBewerken } from '../components/VakBewerken'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 async function gebruikersApi(body: Record<string, unknown>) {
@@ -484,11 +485,11 @@ function Klassen() {
             const lks = basis.lkVanLesgroep(l.id)
             return (
               <li key={l.id}>
-                <button type="button" onClick={() => setLkVan(l.id)} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2" aria-label={`Leerkrachten van ${vak?.naam} aanpassen`}>
+                <button type="button" onClick={() => setLkVan(l.id)} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2" aria-label={`${vak?.naam} aanpassen`}>
                   <VakBlok vak={vak} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{vak?.naam}</span>
-                    <span className={cn('block truncate text-xs', lks.length ? 'text-muted' : 'text-oranje')}>{lks.length ? lkNamen(lks) : 'Nog geen leerkracht'} · {uren} {uren === 1 ? 'lesuur' : 'lesuren'}</span>
+                    <span className={cn('block truncate text-xs', lks.length ? 'text-muted' : 'text-oranje')}>{lks.length ? lkNamen(lks) : 'Nog geen leerkracht'} · {uren} {uren === 1 ? 'lesuur' : 'lesuren'}{(() => { const lok = [...new Set(basis.rooster.filter((r) => r.lesgroep_id === l.id).map((r) => r.lokaal).filter(Boolean))]; return lok.length ? ` · ${lok.slice(0, 3).join(', ')}${lok.length > 3 ? '…' : ''}` : '' })()}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                 </button>
@@ -497,19 +498,10 @@ function Klassen() {
           })}
         </ul>
         {!groepen.length && <p className="py-4 text-center text-sm text-muted">Nog geen vakken in deze klas.</p>}
-        <p className="mt-3 text-xs text-muted">Tik op een vak om de leerkrachten te kiezen. Die gelden voor alle uren van het vak; voor één lesuur andere leerkrachten kies je bij Lessenrooster.</p>
+        <p className="mt-3 text-xs text-muted">Tik op een vak om alles aan te passen: naam, kleur, leerkrachten, lesuren en lokalen.</p>
       </Kaart>
 
-      <Venster open={!!lkVan} sluit={() => setLkVan(null)} titel={lkVan ? `${basis.vakVan(lkVan)?.naam} in ${basis.klas.get(klasId)?.naam ?? ''}` : ''}
-        voet={<Knop onClick={() => setLkVan(null)}>Klaar</Knop>}>
-        {lkVan && (
-          <div>
-            <p className="mb-2 text-sm font-medium">Leerkrachten</p>
-            <LeerkrachtKiezer gekozen={basis.lesgroepLk.get(lkVan) ?? []} zet={(n) => zetLeerkrachten(lkVan, n)} label="Leerkracht toevoegen" />
-            <p className="mt-3 text-xs text-muted">Wijzigingen worden meteen bewaard. Staat een leerkracht er nog niet tussen? Voeg die toe bij het tabblad Leerkrachten.</p>
-          </div>
-        )}
-      </Venster>
+      <VakBewerken lgId={lkVan} sluit={() => setLkVan(null)} />
 
       <Venster open={venster === 'klas'} sluit={() => setVenster(null)} titel="Nieuwe klas"
         voet={<Knop onClick={() => doe(() => supabase.from('klassen').insert({ naam: f.naam.trim(), richting: f.richting.trim() || null }), 'Klas toegevoegd')}>Toevoegen</Knop>}>
@@ -521,7 +513,11 @@ function Klassen() {
       <Venster open={venster === 'lesgroep'} sluit={() => setVenster(null)} titel={`Vak toevoegen aan ${basis.klas.get(klasId)?.naam ?? ''}`}
         voet={<Knop onClick={voegVakToe} disabled={!f.vak_id}>Toevoegen</Knop>}>
         <div className="space-y-4">
-          <Veld label="Vak"><Keuze value={f.vak_id} onChange={(e) => setF({ ...f, vak_id: e.target.value })}>{basis.vakken.filter((v) => !groepen.some((g) => g.vak_id === v.id)).map((v) => <option key={v.id} value={v.id}>{v.naam}</option>)}<option value={NIEUW}>+ Nieuw vak…</option></Keuze></Veld>
+          <Veld label="Vak"><Keuze value={f.vak_id} onChange={(e) => setF({ ...f, vak_id: e.target.value })}>{basis.vakken.filter((v) => !groepen.some((g) => g.vak_id === v.id)).map((v) => {
+            const lks = [...new Set(basis.lesgroepen.filter((g) => g.vak_id === v.id).flatMap((g) => basis.lesgroepLk.get(g.id) ?? []))].map((k) => basis.leerkracht.get(k)).filter(Boolean) as Leerkracht[]
+            const dubbel = basis.vakken.filter((x) => x.naam === v.naam).length > 1
+            return <option key={v.id} value={v.id}>{v.naam}{dubbel || lks.length ? ` · ${lks.length ? lkNamen(lks) : 'nog geen leerkracht'}` : ''}</option>
+          })}<option value={NIEUW}>+ Nieuw vak…</option></Keuze></Veld>
           {f.vak_id === NIEUW && (
             <div className="grid grid-cols-[minmax(0,1fr)_84px_64px] gap-3">
               <Veld label="Naam" verplicht><Invoer value={f.naam} onChange={(e) => setF({ ...f, naam: e.target.value })} placeholder="Bv. Latijn" /></Veld>

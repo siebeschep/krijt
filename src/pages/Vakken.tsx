@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, GraduationCap, Plus } from 'lucide-react'
+import { ArrowLeft, GraduationCap, Plus, Settings2 } from 'lucide-react'
 import { lkNamen, useEvaluaties, useItems, useMij, useStatus } from '../lib/data'
 import type { AgendaItem } from '../lib/types'
 import { cn, dagLabel, fmt, komma, pctKleur, pctStatus, plusDagen, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Kaart, Knop, Laden, Leeg, PaginaKop, Segment, VakBlok } from '../components/ui'
 import { MapVerkenner } from '../components/Materiaal'
+import { VakBewerken } from '../components/VakBewerken'
 
 export function Vakken() {
   const { lesgroepIds, basis, rol, ik } = useMij()
@@ -67,6 +68,8 @@ export function VakDetail() {
   const evals = useEvaluaties(doel && lg ? [id] : [], 'vak')
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [itemForm, setItemForm] = useState<AgendaItem | null | 'nieuw'>(null)
+  const [aanpassen, setAanpassen] = useState(false)
+  const beheertVak = rol === 'admin' || basis.lkVanLesgroep(id).some((k) => k.profiel_id === ik.id)
 
   if (!lg) return <Leeg titel="Vak niet gevonden" actie={<Link to="/vakken"><Knop variant="rand">Terug</Knop></Link>} />
 
@@ -87,6 +90,7 @@ export function VakDetail() {
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <Link to={`/punten?lesgroep=${id}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-[15px] font-medium hover:bg-surface-2"><GraduationCap className="size-4" />Punten</Link>
             <Knop variant="rand" onClick={() => setItemForm('nieuw')}><Plus className="size-4" />Taak/toets</Knop>
+            {beheertVak && <Knop variant="rand" onClick={() => setAanpassen(true)}><Settings2 className="size-4" />Vak aanpassen</Knop>}
           </div>
         )}
       </div>
@@ -128,6 +132,7 @@ export function VakDetail() {
 
       <ItemDetail item={open} klaar={open ? status.data?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setItemForm(i) }} />
       <ItemFormulier open={!!itemForm} item={itemForm === 'nieuw' ? null : itemForm} standaardLesgroep={id} sluit={() => setItemForm(null)} />
+      <VakBewerken lgId={aanpassen ? id : null} sluit={() => setAanpassen(false)} />
     </>
   )
 }

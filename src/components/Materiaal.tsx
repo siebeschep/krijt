@@ -2,10 +2,10 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ChevronRight, ExternalLink, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
-  Link2, MoreHorizontal, NotebookText, Pencil, Trash2, Upload,
+  ChevronRight, ExternalLink, EyeOff, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
+  Link2, MoreHorizontal, NotebookText, Pencil, Share2, Trash2, Upload,
 } from 'lucide-react'
-import { useMappen, useMaterialen } from '../lib/data'
+import { useMappen, useMaterialen, useMij, type VakMap } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Map as MapT, Materiaal } from '../lib/types'
 import { cn, dagLabel, fmt, markdown } from '../lib/utils'
@@ -118,7 +118,8 @@ export async function wisMateriaal(lijst: Materiaal[]) {
 }
 
 /* ───────── Mappen bekijken en beheren ───────── */
-export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepId: string; mag: boolean; vakNaam: string; klasNaam: string }) {
+export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { lesgroepId: string; mag: boolean; vakNaam: string; klasNaam: string }) {
+  const { basis, rol, ik, beheert } = useMij()
   const [params, setParams] = useSearchParams()
   const huidig = params.get('map') ?? ''
   const mappen = useMappen(lesgroepId)
@@ -127,8 +128,9 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
   const meld = useMeld()
   const { open, venster } = useOpenMateriaal()
   const [mapVenster, setMapVenster] = useState<{ id?: string; naam: string } | null>(null)
-  const [menu, setMenu] = useState<MapT | null>(null)
+  const [menu, setMenu] = useState<VakMap | null>(null)
   const [wisMap, setWisMap] = useState<MapT | null>(null)
+  const [deel, setDeel] = useState<{ map: VakMap; met: string[] } | null>(null)
   const [wisMat, setWisMat] = useState<Materiaal | null>(null)
   const [nieuw, setNieuw] = useState<'link' | 'notitie' | null>(null)
   const [sleep, setSleep] = useState(false)
@@ -141,24 +143,53 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
   const onder = (id: string): string[] => [id, ...kinderen(id).flatMap((k) => onder(k.id))]
   const telIn = (id: string) => { const ids = new Set(onder(id)); return alles.filter((m) => m.map_id && ids.has(m.map_id) && !m.les_datum).length + ids.size - 1 }
   const pad = useMemo(() => {
-    const p: MapT[] = []
+    const p: VakMap[] = []
     let m = alleMappen.find((x) => x.id === huidig)
     while (m) { p.unshift(m); m = alleMappen.find((x) => x.id === m!.ouder_id) }
     return p
   }, [alleMappen, huidig])
   const mapId = lessen ? null : pad.at(-1)?.id ?? null
+  /** Mappen die vanuit een andere klas gedeeld zijn, horen bij het vak van die klas. */
+  const doelLg = pad.at(-1)?.lesgroep_id ?? lesgroepId
+  const magOp = (lg: string) => beheert && (rol === 'admin' || basis.geeftLes(lg, ik.id))
+  const mag = magVak && magOp(doelLg)
+  const lgLabel = (lg: string) => `${basis.vakVan(lg)?.naam ?? ''} · ${basis.klas.get(basis.lesgroep.get(lg)?.klas_id ?? '')?.naam ?? ''}`
+  const deelKandidaten = (m: VakMap) => {
+    const mijnLks = basis.lkVanLesgroep(m.lesgroep_id).map((k) => k.id)
+    return basis.lesgroepen.filter((l) => l.id !== m.lesgroep_id && (rol === 'admin' ? basis.lkVanLesgroep(l.id).some((k) => mijnLks.includes(k.id)) : basis.geeftLes(l.id, ik.id)))
+      .sort((a, b) => lgLabel(a.id).localeCompare(lgLabel(b.id)))
+  }
+  const bewaarDelen = async () => {
+    if (!deel) return
+    const oud = deel.map.deelMet ?? []
+    try {
+      const weg = oud.filter((x) => !deel.met.includes(x)), bij = deel.met.filter((x) => !oud.includes(x))
+      if (weg.length) check(await supabase.from('map_delen').delete().eq('map_id', deel.map.id).in('lesgroep_id', weg))
+      if (bij.length) check(await supabase.from('map_delen').insert(bij.map((l) => ({ map_id: deel.map.id, lesgroep_id: l }))))
+      await ververs()
+      meld(deel.met.length ? `“${deel.map.naam}” is zichtbaar in ${deel.met.length === 1 ? '1 andere klas' : `${deel.met.length} andere klassen`}` : `“${deel.map.naam}” wordt niet meer gedeeld`)
+      setDeel(null)
+    } catch (e) { meld((e as Error).message, true) }
+  }
+  const stopHier = async (m: VakMap) => {
+    try {
+      check(await supabase.from('map_delen').delete().eq('map_id', m.id).eq('lesgroep_id', lesgroepId))
+      await ververs(); meld(`“${m.naam}” staat niet meer bij ${klasNaam}`)
+    } catch (e) { meld((e as Error).message, true) }
+    setMenu(null)
+  }
   const submappen = lessen ? [] : kinderen(mapId)
   const bestanden = lessen
     ? alles.filter((m) => m.les_datum).sort((a, b) => (b.les_datum! + (b.les_uur ?? 0)).localeCompare(a.les_datum! + (a.les_uur ?? 0)))
     : alles.filter((m) => (m.map_id ?? null) === mapId && !m.les_datum)
   const bijLessen = alles.filter((m) => m.les_datum).length
   const ga = (id: string) => { const p = new URLSearchParams(params); if (id) p.set('map', id); else p.delete('map'); setParams(p) }
-  const ververs = () => Promise.all([qc.invalidateQueries({ queryKey: ['mappen', lesgroepId] }), qc.invalidateQueries({ queryKey: ['materialen', lesgroepId] })])
+  const ververs = () => qc.invalidateQueries({ queryKey: ['vakmateriaal'] })
 
   const upload = async (files: FileList | File[] | null) => {
     const lijst = Array.from(files ?? [])
     if (!lijst.length) return
-    const r = await uploadBestanden(lijst, { lesgroepId, mapId }, (i, n) => n > 1 && meld(`Uploaden ${i} van ${n}…`))
+    const r = await uploadBestanden(lijst, { lesgroepId: doelLg, mapId }, (i, n) => n > 1 && meld(`Uploaden ${i} van ${n}…`))
     await ververs()
     if (r.ok) meld(r.ok === 1 ? '1 bestand gedeeld' : `${r.ok} bestanden gedeeld`)
     if (r.fouten.length) meld(r.fouten.join(' · '), true)
@@ -169,7 +200,7 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
     if (!naam) return meld('Geef de map een naam.', true)
     try {
       if (mapVenster.id) check(await supabase.from('mappen').update({ naam }).eq('id', mapVenster.id))
-      else check(await supabase.from('mappen').insert({ lesgroep_id: lesgroepId, ouder_id: mapId, naam }))
+      else check(await supabase.from('mappen').insert({ lesgroep_id: doelLg, ouder_id: mapId, naam }))
       await ververs()
       meld(mapVenster.id ? 'Map hernoemd' : `Map “${naam}” gemaakt`)
       setMapVenster(null)
@@ -227,18 +258,23 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
         <>
           {(submappen.length > 0 || (huidig === '' && bijLessen > 0)) && (
             <ul className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {submappen.map((m) => (
+              {submappen.map((m) => {
+                const menuOk = magVak && (magOp(m.lesgroep_id) || (m.gedeeld && magOp(lesgroepId)))
+                return (
                 <li key={m.id} className="relative">
-                  <button type="button" onClick={() => ga(m.id)} className={cn('flex min-h-16 w-full items-center gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left hover:border-bord', mag && 'pr-10')}>
-                    <Folder className="size-6 shrink-0 fill-[color-mix(in_srgb,var(--krijt)_55%,transparent)] text-oranje" aria-hidden />
+                  <button type="button" onClick={() => ga(m.id)} className={cn('flex min-h-16 w-full items-center gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left hover:border-bord', menuOk && 'pr-10')}>
+                    <Folder className={cn('size-6 shrink-0', m.gedeeld ? 'fill-[color-mix(in_srgb,var(--bord)_25%,transparent)] text-bord' : 'fill-[color-mix(in_srgb,var(--krijt)_55%,transparent)] text-oranje')} aria-hidden />
                     <span className="min-w-0">
                       <span className="line-clamp-2 font-medium leading-snug break-words" title={m.naam}>{m.naam}</span>
                       <span className="block text-xs text-muted">{telIn(m.id) === 1 ? '1 item' : `${telIn(m.id)} items`}</span>
+                      {m.gedeeld && <span className="block text-[11px] leading-tight font-medium text-bord">Gedeeld uit {basis.klas.get(basis.lesgroep.get(m.lesgroep_id)?.klas_id ?? '')?.naam}</span>}
+                      {!!m.deelMet?.length && <span className="block text-[11px] leading-tight font-medium text-bord">Ook in {m.deelMet.map((l) => basis.klas.get(basis.lesgroep.get(l)?.klas_id ?? '')?.naam).join(', ')}</span>}
                     </span>
                   </button>
-                  {mag && <button type="button" onClick={() => setMenu(m)} className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Opties voor map ${m.naam}`}><MoreHorizontal className="size-4" /></button>}
+                  {menuOk && <button type="button" onClick={() => setMenu(m)} className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Opties voor map ${m.naam}`}><MoreHorizontal className="size-4" /></button>}
                 </li>
-              ))}
+                )
+              })}
               {huidig === '' && bijLessen > 0 && (
                 <li>
                   <button type="button" onClick={() => ga('lessen')} className="flex min-h-16 w-full items-center gap-2.5 rounded-xl border border-dashed border-line px-3 py-2.5 text-left hover:border-bord">
@@ -260,10 +296,17 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
 
       {venster}
       <Venster open={!!menu} sluit={() => setMenu(null)} titel={menu?.naam ?? ''}>
-        <div className="grid gap-2">
-          <Knop variant="rand" className="justify-start" onClick={() => { setMapVenster({ id: menu!.id, naam: menu!.naam }); setMenu(null) }}><Pencil className="size-4" />Naam wijzigen</Knop>
-          <Knop variant="gevaar" className="justify-start" onClick={() => { setWisMap(menu); setMenu(null) }}><Trash2 className="size-4" />Map verwijderen</Knop>
-        </div>
+        {menu && (
+          <div className="grid gap-2">
+            {menu.gedeeld && <p className="text-sm text-muted">Deze map komt uit {lgLabel(menu.lesgroep_id)}. Wijzigingen zie je in alle klassen waar ze gedeeld is.</p>}
+            {magOp(menu.lesgroep_id) && <Knop variant="rand" className="justify-start" onClick={() => { setMapVenster({ id: menu.id, naam: menu.naam }); setMenu(null) }}><Pencil className="size-4" />Naam wijzigen</Knop>}
+            {magOp(menu.lesgroep_id) && !menu.gedeeld && menu.lesgroep_id === lesgroepId && (
+              <Knop variant="rand" className="justify-start" onClick={() => { setDeel({ map: menu, met: menu.deelMet ?? [] }); setMenu(null) }}><Share2 className="size-4" />Delen met andere klassen</Knop>
+            )}
+            {menu.gedeeld && magOp(lesgroepId) && <Knop variant="rand" className="justify-start" onClick={() => stopHier(menu)}><EyeOff className="size-4" />Niet meer tonen in {klasNaam}</Knop>}
+            {magOp(menu.lesgroep_id) && <Knop variant="gevaar" className="justify-start" onClick={() => { setWisMap(menu); setMenu(null) }}><Trash2 className="size-4" />Map verwijderen</Knop>}
+          </div>
+        )}
       </Venster>
       <Venster open={!!mapVenster} sluit={() => setMapVenster(null)} titel={mapVenster?.id ? 'Naam van de map' : pad.length ? `Nieuwe map in “${pad.at(-1)!.naam}”` : 'Nieuwe map'}
         voet={<><Knop variant="rand" onClick={() => setMapVenster(null)}>Annuleren</Knop><Knop onClick={bewaarMap}>{mapVenster?.id ? 'Opslaan' : 'Maken'}</Knop></>}>
@@ -276,13 +319,36 @@ export function MapVerkenner({ lesgroepId, mag, vakNaam, klasNaam }: { lesgroepI
       </Venster>
       <Venster open={!!wisMap} sluit={() => setWisMap(null)} titel="Map verwijderen?"
         voet={<><Knop variant="rand" onClick={() => setWisMap(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisMap && verwijderMap(wisMap)}>Verwijderen</Knop></>}>
-        <p>“{wisMap?.naam}” en alles erin ({wisMap ? telIn(wisMap.id) : 0} items) verdwijnt voor iedereen van {klasNaam}. Dit kan niet ongedaan worden.</p>
+        <p>“{wisMap?.naam}” en alles erin ({wisMap ? telIn(wisMap.id) : 0} items) verdwijnt voor iedereen{(wisMap as VakMap | null)?.deelMet?.length || (wisMap as VakMap | null)?.gedeeld ? ', in alle klassen waar de map gedeeld is' : ` van ${klasNaam}`}. Dit kan niet ongedaan worden.</p>
+      </Venster>
+      <Venster open={!!deel} sluit={() => setDeel(null)} titel={deel ? `“${deel.map.naam}” delen` : ''}
+        voet={<><Knop variant="rand" onClick={() => setDeel(null)}>Annuleren</Knop><Knop onClick={bewaarDelen}>Opslaan</Knop></>}>
+        {deel && (() => {
+          const kand = deelKandidaten(deel.map)
+          return (
+            <fieldset>
+              <legend className="mb-2 text-sm text-muted">Kies in welke andere klassen deze map (met alles erin) ook verschijnt. Wat je erin zet of verandert, zie je overal.</legend>
+              {!kand.length && <p className="rounded-xl bg-surface-2/70 px-3 py-3 text-sm text-muted">Je geeft geen les in andere klassen.</p>}
+              <ul className="space-y-1">
+                {kand.map((l) => (
+                  <li key={l.id}>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-surface-2">
+                      <input type="checkbox" className="size-5 accent-[var(--bord)]" checked={deel.met.includes(l.id)}
+                        onChange={(e) => setDeel({ ...deel, met: e.target.checked ? [...deel.met, l.id] : deel.met.filter((x) => x !== l.id) })} />
+                      <span>{lgLabel(l.id)}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          )
+        })()}
       </Venster>
       <Venster open={!!wisMat} sluit={() => setWisMat(null)} titel="Verwijderen?"
         voet={<><Knop variant="rand" onClick={() => setWisMat(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={() => wisMat && verwijderMat(wisMat)}>Verwijderen</Knop></>}>
         <p>“{wisMat?.titel}” verdwijnt voor iedereen van {klasNaam}{wisMat?.type === 'bestand' ? ', ook het bestand zelf' : ''}.</p>
       </Venster>
-      <NieuwMateriaal open={!!nieuw} start={nieuw ?? 'link'} sluit={() => setNieuw(null)} lesgroepId={lesgroepId} mapId={mapId}
+      <NieuwMateriaal open={!!nieuw} start={nieuw ?? 'link'} sluit={() => setNieuw(null)} lesgroepId={doelLg} mapId={mapId}
         waar={pad.length ? `${vakNaam} › ${pad.map((m) => m.naam).join(' › ')}` : vakNaam} />
     </section>
   )
@@ -326,7 +392,7 @@ export function NieuwMateriaal({ open, sluit, lesgroepId, mapId, les, start = 'b
           les_datum: les?.datum ?? null, les_uur: les?.uur ?? null,
         }))
       }
-      await qc.invalidateQueries({ queryKey: ['materialen', lesgroepId] })
+      await qc.invalidateQueries({ queryKey: ['vakmateriaal'] })
       meld(les ? 'Toegevoegd bij deze les' : 'Gedeeld met de klas')
       sluit()
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }

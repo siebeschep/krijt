@@ -281,21 +281,39 @@ export function usePrikbord() {
   })
 }
 
-export function useMaterialen(lesgroepId?: string) {
-  return useQuery({
-    queryKey: ['materialen', lesgroepId],
-    enabled: !!lesgroepId,
-    queryFn: async () =>
-      check(await supabase.from('materialen').select('*').eq('lesgroep_id', lesgroepId!).order('titel')) as Materiaal[],
-  })
+/** Mappen en materiaal van een vak in één klas, inclusief mappen die een leerkracht vanuit een andere klas deelde. */
+export type VakMap = MapT & { gedeeld?: boolean; deelMet?: string[] }
+async function laadVakMateriaal(lg: string) {
+  const eigen = check(await supabase.from('mappen').select('*').eq('lesgroep_id', lg).order('naam')) as MapT[]
+  const delen = await supabase.from('map_delen').select('map_id,lesgroep_id').eq('lesgroep_id', lg)
+  const inn = (delen.error ? [] : delen.data) as { map_id: string; lesgroep_id: string }[]
+  const uit = eigen.length ? await supabase.from('map_delen').select('map_id,lesgroep_id').in('map_id', eigen.map((m) => m.id)) : { data: [], error: null }
+  const deelMet = new Map<string, string[]>()
+  for (const d of (uit.error ? [] : uit.data) as { map_id: string; lesgroep_id: string }[]) deelMet.set(d.map_id, [...(deelMet.get(d.map_id) ?? []), d.lesgroep_id])
+  let gedeeld: VakMap[] = []
+  if (inn.length) {
+    const wortels = check(await supabase.from('mappen').select('*').in('id', inn.map((d) => d.map_id))) as MapT[]
+    const bron = [...new Set(wortels.map((w) => w.lesgroep_id))].filter((x) => x !== lg)
+    const alle = bron.length ? check(await supabase.from('mappen').select('*').in('lesgroep_id', bron).order('naam')) as MapT[] : []
+    const zicht = new Set(wortels.filter((w) => w.lesgroep_id !== lg).map((w) => w.id))
+    for (let veranderd = true; veranderd;) {
+      veranderd = false
+      for (const m of alle) if (m.ouder_id && zicht.has(m.ouder_id) && !zicht.has(m.id)) { zicht.add(m.id); veranderd = true }
+    }
+    const wortelIds = new Set(inn.map((d) => d.map_id))
+    gedeeld = alle.filter((m) => zicht.has(m.id)).map((m) => (wortelIds.has(m.id) && !(m.ouder_id && zicht.has(m.ouder_id)) ? { ...m, ouder_id: null, gedeeld: true } : m))
+  }
+  const mappen: VakMap[] = [...eigen.map((m) => ({ ...m, deelMet: deelMet.get(m.id) })), ...gedeeld]
+  const eigenMat = check(await supabase.from('materialen').select('*').eq('lesgroep_id', lg).order('titel')) as Materiaal[]
+  const gedeeldeIds = gedeeld.map((m) => m.id)
+  const andereMat = gedeeldeIds.length ? check(await supabase.from('materialen').select('*').in('map_id', gedeeldeIds).order('titel')) as Materiaal[] : []
+  return { mappen, materialen: [...eigenMat, ...andereMat] }
 }
-
+export function useMaterialen(lesgroepId?: string) {
+  return useQuery({ queryKey: ['vakmateriaal', lesgroepId], enabled: !!lesgroepId, queryFn: () => laadVakMateriaal(lesgroepId!), select: (d) => d.materialen })
+}
 export function useMappen(lesgroepId?: string) {
-  return useQuery({
-    queryKey: ['mappen', lesgroepId],
-    enabled: !!lesgroepId,
-    queryFn: async () => check(await supabase.from('mappen').select('*').eq('lesgroep_id', lesgroepId!).order('naam')) as MapT[],
-  })
+  return useQuery({ queryKey: ['vakmateriaal', lesgroepId], enabled: !!lesgroepId, queryFn: () => laadVakMateriaal(lesgroepId!), select: (d) => d.mappen })
 }
 
 export function useSessies(leerlingId?: string | null) {
