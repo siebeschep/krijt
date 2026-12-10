@@ -7,6 +7,7 @@ import { afmelden as afmeldenTabblad, DEMO, onthoudNaam } from '../lib/supabase'
 import type { Rol } from '../lib/types'
 import { cn, naam, ROL_LABEL, vandaag } from '../lib/utils'
 import { huidigeExamenperiode } from '../lib/examens'
+import { inVolgorde, MAX_BALK, STANDAARD_BALK, useMenu } from '../lib/menu'
 import { Avatar, IconKnop, Venster } from './ui'
 import { Zoeker } from './Zoeker'
 
@@ -23,8 +24,8 @@ export function Logo({ klein }: { klein?: boolean }) {
   )
 }
 
-interface NavItem { pad: string; label: string; icoon: typeof Home; rollen: Rol[] }
-const EXAMENS: NavItem = { pad: '/examens', label: 'Examens', icoon: ClipboardList, rollen: ['leerling', 'leerkracht', 'ouder', 'admin'] }
+export interface NavItem { pad: string; label: string; kort?: string; icoon: typeof Home; rollen: Rol[] }
+export const EXAMENS: NavItem = { pad: '/examens', label: 'Examens', icoon: ClipboardList, rollen: ['leerling', 'leerkracht', 'ouder', 'admin'] }
 const ALLE: Rol[] = ['leerling', 'leerkracht', 'ouder', 'admin']
 export const NAV: NavItem[] = [
   { pad: '/', label: 'Vandaag', icoon: Home, rollen: ALLE },
@@ -33,11 +34,15 @@ export const NAV: NavItem[] = [
   { pad: '/resultaten', label: 'Resultaten', icoon: GraduationCap, rollen: ALLE },
   { pad: '/berichten', label: 'Berichten', icoon: Mail, rollen: ALLE },
   { pad: '/vakken', label: 'Vakken', icoon: BookOpen, rollen: ['leerling', 'leerkracht', 'admin'] },
-  { pad: '/planner', label: 'Studieplanner', icoon: Sparkles, rollen: ['leerling', 'ouder'] },
-  { pad: '/afwezigheden', label: 'Afwezigheden', icoon: UserX, rollen: ALLE },
+  { pad: '/planner', label: 'Studieplanner', kort: 'Planner', icoon: Sparkles, rollen: ['leerling', 'ouder'] },
+  { pad: '/afwezigheden', label: 'Afwezigheden', kort: 'Afwezig', icoon: UserX, rollen: ALLE },
   { pad: '/beheer', label: 'Beheer', icoon: Settings2, rollen: ['admin'] },
 ]
-const ONDERAAN = ['/', '/agenda', '/resultaten', '/berichten']
+/** Alles wat je zelf kan ordenen (Vandaag staat altijd eerst). De directie heeft Examens altijd in het menu. */
+export function menuBasis(rol: Rol): NavItem[] {
+  const lijst = NAV.filter((n) => n.pad !== '/' && n.rollen.includes(rol))
+  return rol === 'admin' ? [...lijst.slice(0, -1), EXAMENS, lijst[lijst.length - 1]] : lijst
+}
 
 function KindKiezer() {
   const { rol, kinderen, doel, kiesKind } = useMij()
@@ -74,17 +79,24 @@ export function Layout() {
   const [meer, setMeer] = useState(false)
   const loc = useLocation()
   const nav = useNavigate()
-  // Examenmodus: Examens komt bovenaan, de studieplanner schuift mee naar voren en Taken verdwijnt tijdens de examens
+  // Examenmodus: enkel Examens komt naar voren (ook onderaan op de gsm); Taken verdwijnt tijdens de examens
   const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14, rol === 'leerkracht')
+  const { menu } = useMenu(ik.id)
+  const examenVoor = rol !== 'admin' && !!examen
   const items = useMemo(() => {
-    const lijst = NAV.filter((n) => n.rollen.includes(rol))
-    if (rol === 'admin') return [...lijst.slice(0, -1), EXAMENS, lijst[lijst.length - 1]]
-    if (!examen) return lijst
-    const tijdens = examen.van <= vandaag() && examen.lessen_verbergen && examen.gepubliceerd
-    const rest = lijst.filter((n) => n.pad !== '/planner' && !(tijdens && n.pad === '/taken'))
-    const planner = lijst.find((n) => n.pad === '/planner')
-    return [rest[0], EXAMENS, ...(planner ? [planner] : []), ...rest.slice(1)]
-  }, [rol, examen])
+    let rest = menuBasis(rol)
+    if (examen && rol !== 'admin') {
+      const tijdens = examen.van <= vandaag() && examen.lessen_verbergen && examen.gepubliceerd
+      rest = rest.filter((n) => !(tijdens && n.pad === '/taken'))
+    }
+    rest = inVolgorde(rest, menu?.volgorde ?? [])
+    return [NAV[0], ...(examen && rol !== 'admin' ? [EXAMENS] : []), ...rest]
+  }, [rol, examen, menu])
+  // Onderbalk op de gsm: Vandaag, jouw gekozen knoppen (max. 4) en Meer
+  const onderaan = useMemo(() => {
+    const keuze = new Set([...(menu?.balk ?? STANDAARD_BALK), ...(examenVoor ? ['/examens'] : [])])
+    return ['/', ...items.filter((n) => n.pad !== '/' && keuze.has(n.pad)).slice(0, MAX_BALK).map((n) => n.pad)]
+  }, [items, menu, examenVoor])
 
   // Getal op het app-icoon (beginscherm): ongelezen berichten en wat nog openstaat
   const totaal = Object.values(meldingen).reduce((x, m) => x + m.n, 0)
@@ -185,7 +197,7 @@ export function Layout() {
     afmeldenTabblad()
   }
   const isOnderaan = (pad: string) => pad === '/' ? loc.pathname === '/' : loc.pathname.startsWith(pad)
-  const meerActief = !ONDERAAN.some(isOnderaan)
+  const meerActief = !onderaan.some(isOnderaan)
 
   return (
     <div className="min-h-dvh bg-bg md:pl-64 print:bg-white print:pl-0">
@@ -248,32 +260,32 @@ export function Layout() {
 
       {/* Onderbalk (gsm) */}
       <nav className="print:hidden pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface md:hidden" aria-label="Snelmenu">
-        <div className="grid grid-cols-5">
-          {items.filter((n) => ONDERAAN.includes(n.pad)).map((n) => (
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${onderaan.length + 1}, minmax(0, 1fr))` }}>
+          {items.filter((n) => onderaan.includes(n.pad)).map((n) => (
             <NavLink key={n.pad} to={n.pad} end={n.pad === '/'}
               className={({ isActive }) => cn('relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium', isActive ? 'text-bord' : 'text-muted')}>
               {({ isActive }) => (
                 <>
                   <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-bord-soft')}><n.icoon className="size-[22px]" aria-hidden /></span>
-                  <span className={cn(isActive && 'font-semibold')}>{n.label}</span>
+                  <span className={cn('max-w-full truncate px-0.5', onderaan.length > 4 && 'text-[11px] tracking-tight max-[359px]:text-[10px]', isActive && 'font-semibold')}>{n.kort ?? n.label}</span>
                   <Badge m={meldingen[n.pad]} className="absolute top-1 left-1/2 ml-2.5 !min-w-4 !px-1 !text-[10px] !leading-4" />
                 </>
               )}
             </NavLink>
           ))}
           <button type="button" onClick={() => setMeer(true)} aria-haspopup="dialog" aria-expanded={meer}
-            aria-label={`Meer: ${items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => n.label).join(', ')}, profiel`}
+            aria-label={`Meer: ${items.filter((n) => !onderaan.includes(n.pad)).map((n) => n.label).join(', ')}, profiel`}
             className={cn('flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium', meerActief ? 'text-bord' : 'text-muted')}>
             <span className={cn('relative flex h-7 w-12 items-center justify-center rounded-full', meerActief && 'bg-bord-soft')}><MoreHorizontal className="size-[22px]" aria-hidden />
-              {items.some((n) => !ONDERAAN.includes(n.pad) && meldingen[n.pad]) && <span className="absolute top-0 right-2 size-2 rounded-full bg-rood" aria-hidden />}</span>
-            <span className={cn(meerActief && 'font-semibold')}>Meer</span>
+              {items.some((n) => !onderaan.includes(n.pad) && meldingen[n.pad]) && <span className="absolute top-0 right-2 size-2 rounded-full bg-rood" aria-hidden />}</span>
+            <span className={cn(onderaan.length > 4 && 'text-[11px] tracking-tight max-[359px]:text-[10px]', meerActief && 'font-semibold')}>Meer</span>
           </button>
         </div>
       </nav>
 
       <Venster open={meer} sluit={() => setMeer(false)} titel="Alle onderdelen">
         <div className="grid grid-cols-2 gap-2">
-          {items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => <MeerTegel key={n.pad} to={n.pad} icoon={<n.icoon className="size-5" />} label={n.label} badge={<Badge m={meldingen[n.pad]} className="absolute top-3 right-3" />} />)}
+          {items.filter((n) => !onderaan.includes(n.pad)).map((n) => <MeerTegel key={n.pad} to={n.pad} icoon={<n.icoon className="size-5" />} label={n.label} badge={<Badge m={meldingen[n.pad]} className="absolute top-3 right-3" />} />)}
           <MeerTegel to="/profiel" icoon={<UserRound className="size-5" />} label="Profiel" />
           <button onClick={afmelden} className="flex h-20 flex-col items-start justify-between rounded-2xl bg-surface-2 p-3 text-left font-medium text-rood">
             <LogOut className="size-5" /> Afmelden

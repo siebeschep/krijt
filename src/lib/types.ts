@@ -154,6 +154,10 @@ export interface Studiesessie {
   datum: string
   minuten: number
   klaar: boolean
+  /** zelf ingepland of aangepast: blijft staan bij opnieuw plannen */
+  handmatig?: boolean
+  titel?: string | null
+  lesgroep_id?: string | null
 }
 
 export interface Map {

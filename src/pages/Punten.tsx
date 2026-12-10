@@ -59,7 +59,7 @@ function ResultatenLeerling() {
   const metPct = perVak.filter((v) => v.r.totaal != null)
   const totaal = metPct.length ? metPct.reduce((a, v) => a + v.r.totaal!, 0) / metPct.length : null
   const tekorten = metPct.filter((v) => v.r.totaal! < 50).length
-  const beste = [...metPct].sort((a, b) => b.r.totaal! - a.r.totaal!)[0]
+  const slechtste = [...metPct].sort((a, b) => a.r.totaal! - b.r.totaal!)[0]
   const rapportOpen = !!doel && (open.data ?? []).some((o) => o.klas_id === doel.klas_id)
 
   if (!doel) return <Leeg titel="Geen leerling gekozen" />
@@ -87,9 +87,9 @@ function ResultatenLeerling() {
               <p className="mt-1 text-xs text-muted">{tekorten ? 'Vakken onder 50%' : 'Geen enkel vak onder 50%'}</p>
             </div>
             <div className="rounded-2xl border border-line bg-surface p-5">
-              <p className="text-sm text-muted">Sterkste vak</p>
-              <p className="mt-1 truncate text-xl font-semibold">{beste?.vak?.naam ?? '–'}</p>
-              <p className="text-sm font-medium num">{pctTekst(beste?.r.totaal)}</p>
+              <p className="text-sm text-muted">Slechtste vak</p>
+              <p className="mt-1 truncate text-xl font-semibold">{slechtste?.vak?.naam ?? '–'}</p>
+              <p className="text-sm font-medium num" style={{ color: pctKleur(slechtste?.r.totaal) }}>{pctTekst(slechtste?.r.totaal)}</p>
             </div>
           </div>
 

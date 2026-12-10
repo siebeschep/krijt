@@ -302,11 +302,11 @@ export function Vandaag() {
                   {vandaagSessies.map((s) => {
                     const exa = s.item_id?.startsWith('ex-') ? (exAlle.data ?? []).find((e) => `ex-${e.id}` === s.item_id) : undefined
                     const it = exa ? { titel: `Examen ${basis.vakVan(exa.lesgroep_id)?.naam ?? ''}`, lesgroep_id: exa.lesgroep_id } : (items.data ?? []).find((i) => i.id === s.item_id)
-                    const vak = it ? basis.vakVan(it.lesgroep_id) : undefined
+                    const vak = it ? basis.vakVan(it.lesgroep_id) : s.lesgroep_id ? basis.vakVan(s.lesgroep_id) : undefined
                     return (
                       <li key={s.id} className={cn('flex items-center gap-3', s.klaar && 'opacity-50')}>
                         <VakBlok vak={vak} />
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{it?.titel ?? 'Studeren'}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{it?.titel ?? (s.titel || (vak ? `Studeren ${vak.naam}` : 'Studeren'))}</span>
                         <span className="text-sm text-muted num">{minutenTekst(s.minuten)}{s.klaar ? ' · afgewerkt' : ''}</span>
                       </li>
                     )

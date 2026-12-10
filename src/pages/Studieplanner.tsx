@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CalendarClock, RefreshCw, Sparkles } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { useItems, useMij, useSessies, useStatus } from '../lib/data'
 import { examensAlsItems, useExamens } from '../lib/examens'
 import { check, supabase } from '../lib/supabase'
 import { maakPlan, nodigeTijd, type PlanUitkomst } from '../lib/planner'
-import type { Studiesessie } from '../lib/types'
+import type { AgendaItem, Studiesessie } from '../lib/types'
 import { cn, dagLabel, DAGEN, dagenTot, minutenTekst, plusDagen, vandaag } from '../lib/utils'
-import { Kaart, Knop, Laden, Leeg, PaginaKop, PctBalk, VakBlok, Venster, Vinkje, useMeld } from '../components/ui'
+import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, PctBalk, VakBlok, Veld, Venster, Vinkje, useMeld } from '../components/ui'
 
 const VOLGORDE = ['1', '2', '3', '4', '5', '6', '0']
 const som = (l: Studiesessie[]) => l.reduce((a, s) => a + s.minuten, 0)
@@ -50,6 +50,7 @@ export function Studieplanner() {
   const [bezig, setBezig] = useState(false)
   const [tekort, setTekort] = useState<{ titel: string; minuten: number }[]>([])
   const [voorstel, setVoorstel] = useState<PlanUitkomst | null>(null)
+  const [bewerk, setBewerk] = useState<Studiesessie | 'nieuw' | null>(null)
   const zelf = rol === 'leerling'
 
   useEffect(() => { if (doel) setVoorkeur(doel.studie_voorkeur ?? {}) }, [doel])
@@ -63,8 +64,10 @@ export function Studieplanner() {
   const alle = sessies.data ?? []
   const komend = alle.filter((s) => s.datum >= vandaag())
   const open = komend.filter((s) => !isAf(s))
-  const heeftOpen = alle.some((s) => !s.klaar)
-  const dagen = useMemo(() => Array.from({ length: 14 }, (_, k) => plusDagen(vandaag(), k)), [])
+  // Wat Krijt zelf plande en nog open staat (wordt vervangen bij opnieuw plannen); zelf ingeplande leermomenten blijven staan
+  const openAuto = open.filter((s) => !s.handmatig)
+  const heeftOpen = alle.some((s) => !s.klaar && !s.handmatig)
+  const dagen = useMemo(() => [...new Set([...Array.from({ length: 14 }, (_, k) => plusDagen(vandaag(), k)), ...komend.map((s) => s.datum)])].sort(), [komend])
 
   const vandaagL = komend.filter((s) => s.datum === vandaag())
   const weekL = komend.filter((s) => dagenTot(s.datum) < 7)
@@ -73,7 +76,7 @@ export function Studieplanner() {
     if (!doel) return
     setBezig(true)
     try {
-      check(await supabase.from('studiesessies').delete().eq('leerling_id', doel.id).eq('klaar', false))
+      check(await supabase.from('studiesessies').delete().eq('leerling_id', doel.id).eq('klaar', false).eq('handmatig', false))
       if (uit.sessies.length) check(await supabase.from('studiesessies').insert(uit.sessies.map((s) => (s.item_id.startsWith('ex-')
         ? { ...s, item_id: null, examen_id: s.item_id.slice(3), leerling_id: doel.id }
         : { ...s, leerling_id: doel.id }))))
@@ -110,18 +113,18 @@ export function Studieplanner() {
   if (!doel) return <Leeg titel="Geen leerling gekozen" />
 
   const voorstelPerItem = voorstel
-    ? [...new Set([...voorstel.sessies.map((s) => s.item_id), ...open.map((s) => s.item_id ?? '')])].filter(Boolean).map((id) => ({
+    ? [...new Set([...voorstel.sessies.map((s) => s.item_id), ...openAuto.map((s) => s.item_id ?? '')])].filter(Boolean).map((id) => ({
         id, item: itemMap.get(id),
         nieuw: voorstel.sessies.filter((s) => s.item_id === id).reduce((a, s) => a + s.minuten, 0),
-        oud: som(open.filter((s) => s.item_id === id)),
+        oud: som(openAuto.filter((s) => s.item_id === id)),
       }))
     : []
 
   return (
     <>
       <PaginaKop titel={zelf ? 'Studieplanner' : `Studieplanner van ${doel.voornaam}`}
-        sub={zelf ? 'Krijt verdeelt je leerwerk over de dagen vóór elke toets, binnen de tijd die jij hebt.' : `Alleen ${doel.voornaam} kan dit plan aanpassen.`}
-        acties={zelf && <Knop onClick={plan} bezig={bezig} disabled={items.isLoading || sessies.isLoading}>{heeftOpen ? <RefreshCw className="size-4" /> : <Sparkles className="size-4" />}{heeftOpen ? 'Opnieuw plannen' : 'Maak mijn plan'}</Knop>} />
+        sub={zelf ? 'Plan zelf leermomenten in, of laat Krijt de rest verdelen over de dagen vóór elke toets, binnen de tijd die jij hebt.' : `Alleen ${doel.voornaam} kan dit plan aanpassen.`}
+        acties={zelf && <><Knop variant="rand" onClick={() => setBewerk('nieuw')}><Plus className="size-4" />Zelf inplannen</Knop><Knop onClick={plan} bezig={bezig} disabled={items.isLoading || sessies.isLoading}>{heeftOpen ? <RefreshCw className="size-4" /> : <Sparkles className="size-4" />}{heeftOpen ? 'Opnieuw plannen' : 'Maak mijn plan'}</Knop></>} />
 
       <div className="mb-4 grid gap-3 md:grid-cols-[1fr_1fr_auto]">
         <Cijfer titel="Vandaag" gepland={som(vandaagL)} af={som(vandaagL.filter(isAf))} donker />
@@ -145,10 +148,10 @@ export function Studieplanner() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Kaart titel="Je plan voor 2 weken">
+        <Kaart titel="Je studieplan">
           {sessies.isLoading || items.isLoading ? <Laden regels={5} /> : !komend.length ? (
-            <Leeg icoon={<CalendarClock className="size-5" />} titel="Nog geen plan" tekst={zelf ? 'Druk op “Maak mijn plan”. Je kan altijd opnieuw plannen als er toetsen bijkomen.' : 'Er is nog geen studieplan gemaakt.'}
-              actie={zelf && <Knop onClick={plan} bezig={bezig}><Sparkles className="size-4" />Maak mijn plan</Knop>} />
+            <Leeg icoon={<CalendarClock className="size-5" />} titel="Nog geen plan" tekst={zelf ? 'Plan zelf een leermoment in, of druk op “Maak mijn plan”. Je kan altijd opnieuw plannen als er toetsen bijkomen.' : 'Er is nog geen studieplan gemaakt.'}
+              actie={zelf && <div className="flex flex-wrap justify-center gap-2"><Knop variant="rand" onClick={() => setBewerk('nieuw')}><Plus className="size-4" />Zelf inplannen</Knop><Knop onClick={plan} bezig={bezig}><Sparkles className="size-4" />Maak mijn plan</Knop></div>} />
           ) : (
             <ol className="space-y-5">
               {dagen.map((d) => {
@@ -168,18 +171,19 @@ export function Studieplanner() {
                     <ul className="space-y-1.5">
                       {lijst.map((s) => {
                         const it = s.item_id ? itemMap.get(s.item_id) : undefined
-                        const vak = it ? basis.vakVan(it.lesgroep_id) : undefined
+                        const vak = it ? basis.vakVan(it.lesgroep_id) : s.lesgroep_id ? basis.vakVan(s.lesgroep_id) : undefined
                         const herhaling = it && it.type === 'toets' && dagenTot(it.datum) - dagenTot(d) === 1
-                        const titel = it ? (herhaling ? `Herhalen: ${it.titel}` : it.titel) : 'Studeren'
+                        const titel = it ? (herhaling ? `Herhalen: ${it.titel}` : it.titel) : s.titel || (vak ? `Studeren ${vak.naam}` : 'Studeren')
                         const af = isAf(s)
                         return (
                           <li key={s.id} className={cn('flex items-center gap-3 rounded-xl border border-line px-3 py-2', af && 'bg-surface-2/60')}>
                             <Vinkje aan={af} uit={!zelf || taakAf(s)} label={`${titel}, ${minutenTekst(s.minuten)}: ${af ? 'afgewerkt' : 'nog niet afgewerkt'}`} onClick={() => zetKlaar(s, titel)} />
                             <VakBlok vak={vak} />
-                            <div className="min-w-0 flex-1">
+                            <button type="button" disabled={!zelf} onClick={() => setBewerk(s)} aria-label={`${titel}, ${minutenTekst(s.minuten)}: aanpassen`}
+                              className="min-w-0 flex-1 rounded-lg text-left enabled:hover:opacity-80 disabled:cursor-default">
                               <p className={cn('truncate text-sm font-medium', af && 'line-through opacity-70')} title={titel}>{titel}</p>
-                              {it && <p className="truncate text-xs text-muted">{it.type === 'toets' ? 'Toets' : 'Taak'} {dagLabel(it.datum, true).toLowerCase()}{taakAf(s) ? ' · taak al afgevinkt' : af ? ' · afgewerkt' : ''}</p>}
-                            </div>
+                              {(it || s.handmatig) && <p className="truncate text-xs text-muted">{[it && `${it.type === 'toets' ? 'Toets' : 'Taak'} ${dagLabel(it.datum, true).toLowerCase()}`, s.handmatig && 'zelf gepland', taakAf(s) ? 'taak al afgevinkt' : af && 'afgewerkt'].filter(Boolean).join(' · ')}</p>}
+                            </button>
                             <span className="text-sm font-semibold whitespace-nowrap num">{minutenTekst(s.minuten)}</span>
                           </li>
                         )
@@ -244,7 +248,7 @@ export function Studieplanner() {
         voet={<><Knop variant="rand" onClick={() => setVoorstel(null)}>Annuleren</Knop><Knop onClick={() => voorstel && pasToe(voorstel)} bezig={bezig}>Plan opslaan</Knop></>}>
         {voorstel && (
           <div className="space-y-4">
-            <p>Je <b className="font-semibold">{open.length} open leermomenten</b> ({minutenTekst(som(open))}) worden vervangen door <b className="font-semibold">{voorstel.sessies.length} nieuwe</b> ({minutenTekst(voorstel.sessies.reduce((a, s) => a + s.minuten, 0))}). Wat je al afvinkte blijft staan en wordt niet opnieuw ingepland.</p>
+            <p>Je <b className="font-semibold">{openAuto.length} open leermomenten</b> ({minutenTekst(som(openAuto))}) worden vervangen door <b className="font-semibold">{voorstel.sessies.length} nieuwe</b> ({minutenTekst(voorstel.sessies.reduce((a, s) => a + s.minuten, 0))}). Wat je zelf inplande of al afvinkte blijft staan en telt mee.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th scope="col" className="py-1 font-medium">Toets of taak</th><th scope="col" className="py-1 text-right font-medium">Nu gepland</th><th scope="col" className="py-1 text-right font-medium">Nieuw</th></tr></thead>
@@ -265,6 +269,100 @@ export function Studieplanner() {
           </div>
         )}
       </Venster>
+      {bewerk && doel && <LeermomentVenster sessie={bewerk} sluit={() => setBewerk(null)} leerlingId={doel.id}
+        items={(items.data ?? []).filter((i) => i.datum >= vandaag() && (i.type === 'toets' || (i.type === 'taak' && !klaarItems.has(i.id))))} lesgroepIds={lesgroepIds} />}
     </>
+  )
+}
+
+const DUUR = [15, 30, 45, 60, 75, 90, 120, 150, 180]
+
+/** Zelf een leermoment inplannen of een bestaand aanpassen (dat blijft dan staan bij opnieuw plannen). */
+function LeermomentVenster({ sessie, sluit, leerlingId, items, lesgroepIds }: { sessie: Studiesessie | 'nieuw'; sluit: () => void; leerlingId: string; items: AgendaItem[]; lesgroepIds: string[] }) {
+  const { basis } = useMij()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const s = sessie === 'nieuw' ? null : sessie
+  const [voor, setVoor] = useState(s ? (s.item_id && items.some((i) => i.id === s.item_id) ? s.item_id : '') : (items.find((i) => i.type === 'toets')?.id ?? items[0]?.id ?? ''))
+  const [titel, setTitel] = useState(s?.titel ?? '')
+  const [lesgroep, setLesgroep] = useState(s?.lesgroep_id ?? '')
+  const [dag, setDag] = useState(s?.datum ?? vandaag())
+  const [minuten, setMinuten] = useState(s?.minuten ?? 30)
+  const [bezig, setBezig] = useState(false)
+  const [fout, setFout] = useState('')
+  const gekozen = items.find((i) => i.id === voor)
+  const toetsen = items.filter((i) => i.type === 'toets')
+  const taken = items.filter((i) => i.type === 'taak')
+  const optie = (i: AgendaItem) => <option key={i.id} value={i.id}>{basis.vakVan(i.lesgroep_id)?.naam ? `${basis.vakVan(i.lesgroep_id)!.naam}: ` : ''}{i.titel} ({dagLabel(i.datum, true).toLowerCase()})</option>
+
+  const klaar = async (fn: () => PromiseLike<Parameters<typeof check>[0]>, tekst: string) => {
+    setBezig(true)
+    try {
+      check(await fn())
+      await qc.invalidateQueries({ queryKey: ['sessies', leerlingId] })
+      meld(tekst)
+      sluit()
+    } catch (e) { setFout((e as Error).message) } finally { setBezig(false) }
+  }
+  const bewaar = () => {
+    if (!voor && !titel.trim()) return setFout('Geef je leermoment een naam, of kies een toets of taak.')
+    if (dag < vandaag()) return setFout('Kies vandaag of een dag later.')
+    if (gekozen && dag > gekozen.datum) return setFout(`Dat is na de ${gekozen.type === 'toets' ? 'toets' : 'deadline'} (${dagLabel(gekozen.datum, true).toLowerCase()}).`)
+    const rij = {
+      item_id: voor && !voor.startsWith('ex-') ? voor : null,
+      examen_id: voor.startsWith('ex-') ? voor.slice(3) : null,
+      titel: voor ? null : titel.trim(),
+      lesgroep_id: voor ? null : lesgroep || null,
+      datum: dag, minuten, handmatig: true,
+    }
+    const naam = gekozen?.titel ?? titel.trim()
+    return klaar(() => s
+      ? supabase.from('studiesessies').update(rij).eq('id', s.id)
+      : supabase.from('studiesessies').insert({ ...rij, leerling_id: leerlingId }),
+    `${naam}: ${minutenTekst(minuten)} ingepland op ${dagLabel(dag, true).toLowerCase()}`)
+  }
+
+  return (
+    <Venster open sluit={sluit} titel={s ? 'Leermoment aanpassen' : 'Zelf inplannen'} rustig
+      voet={<>
+        {s && <Knop variant="gevaar" className="mr-auto" bezig={bezig} onClick={() => klaar(() => supabase.from('studiesessies').delete().eq('id', s.id), 'Leermoment verwijderd')}><Trash2 className="size-4" />Verwijderen</Knop>}
+        <Knop variant="rand" onClick={sluit}>Annuleren</Knop>
+        <Knop onClick={bewaar} bezig={bezig}>{s ? 'Bewaren' : 'Inplannen'}</Knop>
+      </>}>
+      <div className="space-y-4">
+        {s && !s.handmatig && <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">Na aanpassen blijft dit leermoment staan als je opnieuw plant.</p>}
+        <Veld label="Waarvoor?">
+          <Keuze value={voor} onChange={(e) => { setVoor(e.target.value); setFout('') }}>
+            {toetsen.length > 0 && <optgroup label="Toetsen en examens">{toetsen.map(optie)}</optgroup>}
+            {taken.length > 0 && <optgroup label="Taken">{taken.map(optie)}</optgroup>}
+            <option value="">Iets anders</option>
+          </Keuze>
+        </Veld>
+        {!voor && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Veld label="Wat ga je doen?" verplicht>
+              <Invoer value={titel} maxLength={120} placeholder="bv. Woordjes Frans herhalen" onChange={(e) => { setTitel(e.target.value); setFout('') }} />
+            </Veld>
+            <Veld label="Vak">
+              <Keuze value={lesgroep} onChange={(e) => setLesgroep(e.target.value)}>
+                <option value="">Geen vak</option>
+                {lesgroepIds.map((id) => ({ id, vak: basis.vakVan(id) })).filter((x) => x.vak).sort((a, b) => a.vak!.naam.localeCompare(b.vak!.naam)).map((x) => <option key={x.id} value={x.id}>{x.vak!.naam}</option>)}
+              </Keuze>
+            </Veld>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-4">
+          <Veld label="Dag">
+            <Invoer type="date" value={dag} min={vandaag()} max={gekozen?.datum} onChange={(e) => { setDag(e.target.value); setFout('') }} />
+          </Veld>
+          <Veld label="Hoe lang?">
+            <Keuze value={minuten} onChange={(e) => setMinuten(Number(e.target.value))}>
+              {[...new Set([...DUUR, minuten])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{minutenTekst(m)}</option>)}
+            </Keuze>
+          </Veld>
+        </div>
+        {fout && <p className="text-sm font-medium text-rood" role="alert">{fout}</p>}
+      </div>
+    </Venster>
   )
 }

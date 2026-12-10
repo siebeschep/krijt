@@ -31,17 +31,19 @@ const rond5 = (n: number) => Math.max(5, Math.round(n / 5) * 5)
  */
 export function maakPlan({ items, klaar, sessies, voorkeur, vandaag }: PlanInvoer): PlanUitkomst {
   const start = datum(vandaag)
+  // Wat al afgewerkt is of wat je zelf inplande, blijft staan: telt mee voor de toets en neemt tijd op die dag
+  const vast = sessies.filter((s) => s.klaar || s.handmatig)
   const cap = new Map<string, number>()
   const capVan = (d: string) => {
     if (!cap.has(d)) {
       const wd = datum(d).getDay()
-      const gedaanOpDag = sessies.filter((s) => s.klaar && s.datum === d).reduce((a, s) => a + s.minuten, 0)
+      const gedaanOpDag = vast.filter((s) => s.datum === d).reduce((a, s) => a + s.minuten, 0)
       cap.set(d, Math.max(0, (voorkeur[String(wd)] ?? 60) - gedaanOpDag))
     }
     return cap.get(d)!
   }
   const gedaan = new Map<string, number>()
-  for (const s of sessies) if (s.klaar && s.item_id) gedaan.set(s.item_id, (gedaan.get(s.item_id) ?? 0) + s.minuten)
+  for (const s of vast) if (s.item_id) gedaan.set(s.item_id, (gedaan.get(s.item_id) ?? 0) + s.minuten)
 
   const relevant = items
     .filter((i) => i.datum > vandaag && (i.type === 'toets' || (i.type === 'taak' && !klaar.has(i.id))))
