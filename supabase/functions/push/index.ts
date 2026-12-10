@@ -32,18 +32,21 @@ async function config(): Promise<Config> {
 type Abonnement = { id: string; endpoint: string; p256dh: string; auth: string }
 async function stuur(subs: Abonnement[], bericht: { titel: string; tekst?: string | null; url?: string | null; soort: string }) {
   let ok = 0, weg = 0, fout = 0
+  let reden = ''
   await Promise.all(subs.map(async (s) => {
     try {
+      // Geen 'topic' (vervangt eerdere meldingen) en gewone urgentie: zo aanvaardt elke pushdienst het (ook Apple)
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify({ titel: bericht.titel, tekst: bericht.tekst ?? '', url: bericht.url ?? '/', soort: bericht.soort }),
-        { TTL: 60 * 60 * 24, urgency: bericht.soort === 'rooster' || bericht.soort === 'berichten' ? 'high' : 'normal', topic: bericht.soort.slice(0, 32) })
+        { TTL: 60 * 60 * 24 })
       ok++
     } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode
-      if (code === 404 || code === 410) { await db.from('push_abonnementen').delete().eq('id', s.id); weg++ } else fout++
+      const f = e as { statusCode?: number; body?: string; message?: string }
+      if (f.statusCode === 404 || f.statusCode === 410) { await db.from('push_abonnementen').delete().eq('id', s.id); weg++ }
+      else { fout++; reden ||= `${f.statusCode ?? ''} ${(f.body ?? f.message ?? '').slice(0, 120)}`.trim() }
     }
   }))
-  return { ok, weg, fout }
+  return { ok, weg, fout, reden }
 }
 
 Deno.serve(async (req) => {
@@ -71,7 +74,7 @@ Deno.serve(async (req) => {
     if (!rij) return json({ ok: 0, reden: 'al verstuurd of niet gevonden' })
     const { data: subs } = await db.from('push_abonnementen').select('id,endpoint,p256dh,auth').in('profiel_id', rij.ontvangers)
     const uit = await stuur(subs ?? [], rij)
-    await db.from('meldingen_wachtrij').update({ resultaat: `${uit.ok} ok, ${uit.weg} weg, ${uit.fout} fout` }).eq('id', rij.id)
+    await db.from('meldingen_wachtrij').update({ resultaat: `${uit.ok} ok, ${uit.weg} weg, ${uit.fout} fout${uit.reden ? ` (${uit.reden})` : ''}` }).eq('id', rij.id)
     // Oude wachtrij opruimen
     await db.from('meldingen_wachtrij').delete().lt('created_at', new Date(Date.now() - 14 * 864e5).toISOString())
     return json(uit)
