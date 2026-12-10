@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Clock, Trash2 } from 'lucide-react'
 import { addDays } from 'date-fns'
-import { lkNamen, useMij, useZetKlaar } from '../lib/data'
+import { geenLesdag, lkNamen, useMij, useZetKlaar } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { AgendaItem, ItemType, Roosterwijziging } from '../lib/types'
 import { lessenOpDag } from '../lib/rooster'
@@ -128,6 +128,8 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
   const [f, setF] = useState({ lesgroep_id: '', type: 'taak' as ItemType, titel: '', datum: vandaag(), lesuur: '' as string, studietijd: '', beschrijving: '' })
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState('')
+  // Geen taken, toetsen of extra lessen op dagen zonder les (weekend, vakantie, klassenraden, examens)
+  const datumFout = item && item.datum === f.datum && String(item.lesuur ?? '') === f.lesuur ? undefined : geenLesdag(basis, f.datum, true, f.lesuur ? Number(f.lesuur) : null)
   const [bevestig, setBevestig] = useState(false)
   // Extra les (enkel bij iets nieuws): komt als roosterwijziging in het rooster van de klas
   const [extra, setExtra] = useState(false)
@@ -158,8 +160,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
     if (!lg) return setFout('Kies een vak.')
     if (!f.lesuur) return setFout('Kies een lesuur.')
     const uur = Number(f.lesuur)
-    if (ISO_WEEKDAG(f.datum) > 5) return setFout('Kies een schooldag.')
-    if (basis.vakantieOp(f.datum)) return setFout(`Dat is een vrije dag (${basis.vakantieOp(f.datum)}).`)
+    if (datumFout) return setFout('')
     setFout('')
     setBezig(true)
     try {
@@ -193,6 +194,8 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
     if (extra) return bewaarExtra()
     if (!f.lesgroep_id) return setFout('Kies een vak.')
     if (!f.titel.trim()) return setFout('Vul een titel in.')
+    // Geen taken of toetsen op dagen zonder les (weekend, vakantie, klassenraden, examens)
+    if (datumFout) return setFout('')
     setFout('')
     setBezig(true)
     try {
@@ -244,7 +247,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
         {extra ? (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <Veld label="Datum"><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+              <Veld label="Datum" fout={datumFout}><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
               <Veld label="Lesuur">
                 <Keuze value={f.lesuur || '1'} onChange={(e) => setF({ ...f, lesuur: e.target.value })}>
                   {Object.keys(LESUREN).map((u) => <option key={u} value={u}>{u}e lesuur ({LESUREN[Number(u)][0]})</option>)}
@@ -265,7 +268,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
           <Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder={f.type === 'toets' ? 'Bv. Toets hoofdstuk 3' : f.type === 'meebrengen' ? 'Bv. Rekenmachine' : 'Bv. Oefeningen p. 40'} maxLength={200} />
         </Veld>
         <div className="grid grid-cols-2 gap-3">
-          <Veld label="Datum" hint={!item ? 'Automatisch: volgende les' : undefined}>
+          <Veld label="Datum" hint={!item && !datumFout ? 'Automatisch: volgende les' : undefined} fout={datumFout}>
             <Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} />
           </Veld>
           <Veld label="Lesuur">

@@ -4,7 +4,7 @@ import { addDays, startOfWeek } from 'date-fns'
 import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { markeerGezien } from '../lib/gezien'
-import { uurTekst, useExamenDagen } from '../lib/examens'
+import { pauzeTekst, uurTekst, useExamenDagen } from '../lib/examens'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
@@ -61,7 +61,8 @@ export function Agenda() {
       const inhoud = (
         <>
           <p className="truncate text-[13px] leading-tight font-semibold" style={{ color: kleur }}>{titel}{klas ? <span className="font-normal text-muted"> · {klas}</span> : null}</p>
-          <p className="truncate text-xs text-muted num">{uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}</p>
+          <p className="truncate text-xs text-muted num">{uurTekst({ ...x, pauzes: null })}{x.lokaal ? ` · ${x.lokaal}` : ''}</p>
+          {'pauzes' in x && x.pauzes?.map((p) => <p key={p.van} className="truncate text-xs text-muted num">Pauze {pauzeTekst(p)}</p>)}
         </>
       )
       const props = {
@@ -257,7 +258,7 @@ export function Agenda() {
               <div key={d} className={cn('border-l border-line px-2.5 py-2', d === vandaag() && 'bg-bord-soft')}>
                 <p className="text-xs font-medium text-muted uppercase">{DAGEN_KORT[(k + 1) % 7]}</p>
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
-                {basis.vakantieOp(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{basis.vakantieOp(d)}</p>}
+                {basis.vakantieLabel(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted" title={basis.vakantieLabel(d)}>{basis.vakantieLabel(d)}</p>}
                 {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
                 <ExamenPillen d={d} enkelBuiten />
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}

@@ -2,10 +2,10 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { check, supabase } from './supabase'
-import { klasVolgorde, zetLesuren, zetPauzes } from './utils'
+import { klasVolgorde, volleNaam, zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT, Activiteit, Examenperiode } from './types'
+  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT, Activiteit, Examenperiode, Vakantie } from './types'
 
 /* ───────── Sessie ───────── */
 const SessieCtx = createContext<Session | null | undefined>(undefined)
@@ -54,9 +54,13 @@ export interface Basis {
   /** klastitularissen (leerkracht-ids) per klas */
   titularissen: Map<string, string[]>
   /** vakanties en vrije dagen */
-  vakanties: { id: string; naam: string; van: string; tot: string }[]
-  /** naam van de vakantie op die dag (of undefined) */
+  vakanties: Vakantie[]
+  /** naam van de vakantie als er die hele dag geen les is (of undefined) */
   vakantieOp: (datum: string) => string | undefined
+  /** vakantie of vrije dag die op deze dag pas vanaf een lesuur begint (enkel de eerste dag) */
+  vakantieVanaf: (datum: string) => { naam: string; lesuur: number } | undefined
+  /** naam (met 'vanaf 5e uur' als de dag maar deels vrij is) om in de agenda te tonen */
+  vakantieLabel: (datum: string) => string | undefined
   /** activiteiten voor een deel van de school (wat deze gebruiker mag zien) */
   activiteiten: Activiteit[]
   /** examenperiodes (leerlingen en ouders zien enkel de gepubliceerde) */
@@ -65,7 +69,20 @@ export interface Basis {
   examenOp: (datum: string) => Examenperiode | undefined
 }
 
-export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
+/** Waarom er op deze dag geen les is (weekend, vakantie of vrije dag, examens zonder lessen), of undefined als het een gewone lesdag is. */
+export function geenLesdag(basis: Pick<Basis, 'vakantieOp' | 'vakantieVanaf' | 'examenOp'>, d: string, metExamens = true, lesuur?: number | null): string | undefined {
+  if (!d) return 'Kies een dag.'
+  const wd = new Date(d + 'T00:00').getDay()
+  if (wd === 0 || wd === 6) return 'Dat is een weekend. Kies een schooldag.'
+  const vrij = basis.vakantieOp(d)
+  if (vrij) return `Dan is er geen les (${vrij}). Kies een andere dag.`
+  const deels = basis.vakantieVanaf(d)
+  if (deels && lesuur && lesuur >= deels.lesuur) return `Vanaf het ${deels.lesuur}e uur is er geen les (${deels.naam}). Kies een vroeger uur of een andere dag.`
+  const ex = metExamens ? basis.examenOp(d) : undefined
+  if (ex) return `Dan zijn er examens (${ex.naam}) en geen gewone lessen. Kies een andere dag.`
+  return undefined
+}
+export const lkNaam = (k?: Leerkracht | null) => (k ? volleNaam(k.voornaam, k.achternaam) : '')
 export const lkNamen = (l: Leerkracht[], leeg = 'Geen leerkracht') => (l.length ? l.map(lkNaam).join(', ') : leeg)
 
 /** Heel donkere vakkleuren (bv. zwart voor Frans) worden lichter in donkere modus, zodat ze leesbaar blijven. */
@@ -101,13 +118,16 @@ export function useBasis(enabled = true) {
         supabase.from('rooster_leerkrachten').select('rooster_id,leerkracht_id'),
         supabase.from('pauzes').select('na_lesuur,naam').order('na_lesuur'),
         supabase.from('klastitularissen').select('klas_id,leerkracht_id'),
-        supabase.from('vakanties').select('id,naam,van,tot').order('van'),
+        supabase.from('vakanties').select('id,naam,van,tot,vanaf_lesuur').order('van'),
         supabase.from('activiteiten').select('*').order('van'),
         supabase.from('examenperiodes').select('*').order('van'),
       ])
       const examenperiodes = (ep.error ? [] : ep.data) as Examenperiode[]
       const activiteiten = (ac.error ? [] : ac.data) as Activiteit[]
-      const vakanties = (vk.error ? [] : vk.data) as { id: string; naam: string; van: string; tot: string }[]
+      const vakanties = (vk.error ? [] : vk.data) as Vakantie[]
+      const deels = (x: Vakantie, d: string) => d === x.van && (x.vanaf_lesuur ?? 1) > 1
+      const vakantieOp = (d: string) => vakanties.find((x) => x.van <= d && d <= x.tot && !deels(x, d))?.naam
+      const vakantieVanaf = (d: string) => { const x = vakanties.find((v) => deels(v, d)); return x ? { naam: x.naam, lesuur: x.vanaf_lesuur! } : undefined }
       const titularissen = new Map<string, string[]>()
       for (const x of (kt.error ? [] : kt.data) as { klas_id: string; leerkracht_id: string }[]) titularissen.set(x.klas_id, [...(titularissen.get(x.klas_id) ?? []), x.leerkracht_id])
       const leerkrachten = (lk.error ? [] : lk.data) as Leerkracht[]
@@ -145,7 +165,8 @@ export function useBasis(enabled = true) {
         mijnLk: (pid) => leerkrachten.find((x) => x.profiel_id === pid),
         titularissen,
         vakanties,
-        vakantieOp: (d) => vakanties.find((x) => x.van <= d && d <= x.tot)?.naam,
+        vakantieOp, vakantieVanaf,
+        vakantieLabel: (d) => vakantieOp(d) ?? (vakantieVanaf(d) ? `${vakantieVanaf(d)!.naam} · vanaf ${vakantieVanaf(d)!.lesuur}e uur` : undefined),
         activiteiten,
         examenperiodes,
         examenOp: (d) => examenperiodes.find((x) => x.lessen_verbergen && x.van <= d && d <= x.tot),

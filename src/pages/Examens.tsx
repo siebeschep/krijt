@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarClock, ClipboardList, Eye, EyeOff, MapPin, Pencil, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
-import { lkNaam, useMij } from '../lib/data'
+import { geenLesdag, lkNaam, useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
-import type { Examen, Examenperiode, Toezicht } from '../lib/types'
+import type { Examen, Examenperiode, Pauze, Toezicht } from '../lib/types'
 import { cn, dagenTot, fmt, klasVolgorde, naam, vandaag } from '../lib/utils'
-import { overlapt, uurTekst, useExamens, useToezichten } from '../lib/examens'
-import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
+import { pauzeFout, nogTeGaan, overlapt, uurTekst, useExamens, useToezichten } from '../lib/examens'
+import { IconKnop, Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 import { KlasOpties } from '../components/Rooster'
 
 /** Periodes: lopende of komende eerst, daarna voorbije. */
@@ -42,7 +42,7 @@ function ExamensLeerling({ periode, keuze }: { periode: Examenperiode; keuze: Re
   const { basis, lesgroepIds, rol, doel } = useMij()
   const ex = useExamens([periode.id])
   const lijst = (ex.data ?? []).filter((e) => lesgroepIds.includes(e.lesgroep_id))
-  const komend = lijst.filter((e) => e.datum >= vandaag())
+  const komend = lijst.filter((e) => nogTeGaan(e))
   const volgende = komend[0]
   return (
     <>
@@ -68,7 +68,7 @@ function ExamensLeerling({ periode, keuze }: { periode: Examenperiode; keuze: Re
                   {dagKop(d)}
                   <ul className="space-y-1.5">
                     {l.map((e) => (
-                      <li key={e.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
+                      <li key={e.id} className={cn('flex items-center gap-3 rounded-xl border border-line px-3 py-2.5', d === vandaag() && !nogTeGaan(e) && 'opacity-60')}>
                         <VakBlok vak={basis.vakVan(e.lesgroep_id)} />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium">{basis.vakVan(e.lesgroep_id)?.naam}</p>
@@ -261,7 +261,13 @@ function PeriodeVenster({ p, sluit, klaar }: { p: Partial<Examenperiode>; sluit:
 }
 
 /* ───── Examenrooster per klas ───── */
-type ExVorm = { id?: string; lesgroep_id: string; datum: string; begin: string; einde: string; lokaal: string; opmerking: string; studietijd: string; ook: string[] }
+/** Standaard een pauze halverwege het examen (afgerond op 5 minuten) */
+const middenPauze = (begin: string, einde: string) => {
+  const m = (t: string) => { const [h, mm] = t.split(':').map(Number); return h * 60 + mm }
+  const x = Math.round((m(begin) + m(einde)) / 2 / 5) * 5
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`
+}
+type ExVorm = { id?: string; lesgroep_id: string; datum: string; begin: string; einde: string; lokaal: string; opmerking: string; studietijd: string; ook: string[]; pauzes: Pauze[] }
 
 function RoosterBeheer({ periode }: { periode: Examenperiode }) {
   const { basis } = useMij()
@@ -279,7 +285,7 @@ function RoosterBeheer({ periode }: { periode: Examenperiode }) {
   const nieuw = (): ExVorm => {
     const lgs = basis.lesgroepen.filter((l) => l.klas_id === klasId).sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
     const laatste = lijst[lijst.length - 1]
-    return { lesgroep_id: lgs.find((l) => !lijst.some((e) => e.lesgroep_id === l.id))?.id ?? lgs[0]?.id ?? '', datum: laatste?.datum ?? (periode.van < vandaag() ? vandaag() : periode.van), begin: '08:30', einde: '10:30', lokaal: '', opmerking: '', studietijd: '', ook: [] }
+    return { lesgroep_id: lgs.find((l) => !lijst.some((e) => e.lesgroep_id === l.id))?.id ?? lgs[0]?.id ?? '', datum: laatste?.datum ?? (periode.van < vandaag() ? vandaag() : periode.van), begin: '08:30', einde: '10:30', lokaal: '', opmerking: '', studietijd: '', ook: [], pauzes: [] }
   }
   return (
     <>
@@ -293,7 +299,7 @@ function RoosterBeheer({ periode }: { periode: Examenperiode }) {
         <p className="mb-3 text-sm text-muted">Nog zonder examens: {basis.klassen.filter((k) => telPerKlas(k.id) === 0).map((k) => k.naam).join(', ')}</p>
       )}
       {!heeftVakken && <p className="mb-3 text-sm text-muted">Deze klas heeft nog geen vakken. Koppel eerst vakken bij Beheer → Klassen.</p>}
-      <RoosterLijst examens={lijst} laden={ex.isLoading} bewerk={(e) => setVorm({ id: e.id, lesgroep_id: e.lesgroep_id, datum: e.datum, begin: e.begin_tijd.slice(0, 5), einde: e.eind_tijd.slice(0, 5), lokaal: e.lokaal ?? '', opmerking: e.opmerking ?? '', studietijd: e.studietijd == null ? '' : String(e.studietijd), ook: [] })} wis={wis} />
+      <RoosterLijst examens={lijst} laden={ex.isLoading} bewerk={(e) => setVorm({ id: e.id, lesgroep_id: e.lesgroep_id, datum: e.datum, begin: e.begin_tijd.slice(0, 5), einde: e.eind_tijd.slice(0, 5), lokaal: e.lokaal ?? '', opmerking: e.opmerking ?? '', studietijd: e.studietijd == null ? '' : String(e.studietijd), ook: [], pauzes: e.pauzes ?? [] })} wis={wis} />
       {vorm && <ExamenVenster vorm={vorm} periode={periode} klasId={klasId} sluit={() => setVorm(null)} />}
     </>
   )
@@ -314,10 +320,14 @@ function ExamenVenster({ vorm, periode, klasId, sluit }: { vorm: ExVorm; periode
     if (!f.lesgroep_id) return setFout('Kies een vak.')
     if (f.datum < periode.van || f.datum > periode.tot) return setFout(`Kies een dag tussen ${fmt(periode.van, 'd MMM')} en ${fmt(periode.tot, 'd MMM')}.`)
     if (f.einde <= f.begin) return setFout('Het einduur ligt vóór het beginuur.')
+    const geen = geenLesdag(basis, f.datum, false)
+    if (geen) return setFout(geen)
+    const pf = pauzeFout(f.begin, f.einde, f.pauzes)
+    if (pf) return setFout(pf)
     setFout('')
     setBezig(true)
     try {
-      const rij = { periode_id: periode.id, datum: f.datum, begin_tijd: f.begin, eind_tijd: f.einde, lokaal: f.lokaal.trim() || null, opmerking: f.opmerking.trim() || null, studietijd: f.studietijd ? Math.min(2000, Number(f.studietijd)) : null }
+      const rij = { periode_id: periode.id, datum: f.datum, begin_tijd: f.begin, eind_tijd: f.einde, pauzes: [...f.pauzes].sort((a, b) => a.van.localeCompare(b.van)), lokaal: f.lokaal.trim() || null, opmerking: f.opmerking.trim() || null, studietijd: f.studietijd ? Math.min(2000, Number(f.studietijd)) : null }
       if (f.id) check(await supabase.from('examens').update({ ...rij, lesgroep_id: f.lesgroep_id }).eq('id', f.id))
       else check(await supabase.from('examens').insert([f.lesgroep_id, ...f.ook].map((lg) => ({ ...rij, lesgroep_id: lg }))))
       await qc.invalidateQueries({ queryKey: ['examens'] })
@@ -338,6 +348,27 @@ function ExamenVenster({ vorm, periode, klasId, sluit }: { vorm: ExVorm; periode
           <Veld label="Dag"><Invoer type="date" value={f.datum} min={periode.van} max={periode.tot} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           <Veld label="Van"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
           <Veld label="Tot"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
+        </div>
+        <div>
+          {f.pauzes.length > 0 && <p className="mb-1.5 text-sm font-medium">Pauzes</p>}
+          <ul className="space-y-2">
+            {f.pauzes.map((p, i) => {
+              const zet = (n: Partial<Pauze>) => setF({ ...f, pauzes: f.pauzes.map((x, j) => (j === i ? { ...x, ...n } : x)) })
+              return (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="text-sm text-muted">Om</span>
+                  <Invoer type="time" value={p.van} onChange={(e) => zet({ van: e.target.value })} aria-label={`Pauze ${i + 1}: begin`} className="!w-auto" />
+                  <Keuze value={p.minuten} onChange={(e) => zet({ minuten: Number(e.target.value) })} aria-label={`Pauze ${i + 1}: duur`} className="!w-auto">
+                    {[5, 10, 15, 20, 25, 30, 45, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+                  </Keuze>
+                  <IconKnop label={`Pauze ${i + 1} verwijderen`} onClick={() => setF({ ...f, pauzes: f.pauzes.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></IconKnop>
+                </li>
+              )
+            })}
+          </ul>
+          {f.pauzes.length < 4 && (
+            <Knop type="button" variant="rand" klein className="mt-2" onClick={() => setF({ ...f, pauzes: [...f.pauzes, { van: middenPauze(f.begin, f.einde), minuten: 15 }] })}><Plus className="size-4" />Pauze toevoegen</Knop>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Veld label="Lokaal (optioneel)"><Invoer value={f.lokaal} onChange={(e) => setF({ ...f, lokaal: e.target.value })} maxLength={40} placeholder="Bv. Refter" /></Veld>

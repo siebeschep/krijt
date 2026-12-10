@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fmt, pctKleur, pctStatus } from '../lib/utils'
+import { aantal, fmt, pctKleur, pctStatus } from '../lib/utils'
 
 export interface Punt { id: string; datum: string; titel: string; pct: number; score: string; soort: 'DW' | 'PW' | 'FO' }
 
@@ -48,7 +48,7 @@ export function Verloop({ punten, totaal, label }: { punten: Punt[]; totaal: num
       </figcaption>
       <div ref={ref} className="relative" onMouseLeave={() => setActief(null)}>
         {breedte > 0 && (
-          <svg width={w} height={h} role="img" aria-label={`${label}: ${punten.length} evaluaties`} className="block overflow-visible">
+          <svg width={w} height={h} role="img" aria-label={`${label}: ${aantal(punten.length, 'evaluatie', 'evaluaties')}`} className="block overflow-visible">
             {[0, 50, 100].map((g) => (
               <g key={g}>
                 <line x1={links} x2={w - rechts} y1={y(g)} y2={y(g)} stroke="var(--line)" strokeWidth="1" strokeDasharray={g === 50 ? '4 4' : undefined} />

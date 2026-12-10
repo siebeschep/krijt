@@ -6,7 +6,7 @@ import { examensAlsItems, useExamens } from '../lib/examens'
 import { check, supabase } from '../lib/supabase'
 import { maakPlan, nodigeTijd, type PlanUitkomst } from '../lib/planner'
 import type { AgendaItem, Studiesessie } from '../lib/types'
-import { cn, dagLabel, DAGEN, dagenTot, minutenTekst, plusDagen, vandaag } from '../lib/utils'
+import { aantal, cn, dagLabel, DAGEN, dagenTot, minutenTekst, plusDagen, vandaag } from '../lib/utils'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, PctBalk, VakBlok, Veld, Venster, Vinkje, useMeld } from '../components/ui'
 
 const VOLGORDE = ['1', '2', '3', '4', '5', '6', '0']
@@ -82,7 +82,7 @@ export function Studieplanner() {
         : { ...s, leerling_id: doel.id }))))
       setTekort(uit.tekort.map((t) => ({ titel: t.item.titel, minuten: t.minuten })))
       await qc.invalidateQueries({ queryKey: ['sessies', doel.id] })
-      meld(uit.sessies.length ? `Studieplan opgeslagen: ${uit.sessies.length} leermomenten, samen ${minutenTekst(uit.sessies.reduce((a, s) => a + s.minuten, 0))}` : 'Niets te plannen: geen toetsen of open taken.')
+      meld(uit.sessies.length ? `Studieplan opgeslagen: ${aantal(uit.sessies.length, 'leermoment', 'leermomenten')}, samen ${minutenTekst(uit.sessies.reduce((a, s) => a + s.minuten, 0))}` : 'Niets te plannen: geen toetsen of open taken.')
       setVoorstel(null)
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
@@ -248,7 +248,7 @@ export function Studieplanner() {
         voet={<><Knop variant="rand" onClick={() => setVoorstel(null)}>Annuleren</Knop><Knop onClick={() => voorstel && pasToe(voorstel)} bezig={bezig}>Plan opslaan</Knop></>}>
         {voorstel && (
           <div className="space-y-4">
-            <p>Je <b className="font-semibold">{openAuto.length} open leermomenten</b> ({minutenTekst(som(openAuto))}) worden vervangen door <b className="font-semibold">{voorstel.sessies.length} nieuwe</b> ({minutenTekst(voorstel.sessies.reduce((a, s) => a + s.minuten, 0))}). Wat je zelf inplande of al afvinkte blijft staan en telt mee.</p>
+            <p>Je <b className="font-semibold">{aantal(openAuto.length, 'open leermoment', 'open leermomenten')}</b> ({minutenTekst(som(openAuto))}) {openAuto.length === 1 ? 'wordt' : 'worden'} vervangen door <b className="font-semibold">{voorstel.sessies.length} nieuwe</b> ({minutenTekst(voorstel.sessies.reduce((a, s) => a + s.minuten, 0))}). Wat je zelf inplande of al afvinkte blijft staan en telt mee.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th scope="col" className="py-1 font-medium">Toets of taak</th><th scope="col" className="py-1 text-right font-medium">Nu gepland</th><th scope="col" className="py-1 text-right font-medium">Nieuw</th></tr></thead>

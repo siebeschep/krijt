@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide
 import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
-import { cn, dagLabel, DAGEN, DAGEN_KORT, fmt, ISO_WEEKDAG, jaarLabel, perJaar, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
+import { aantal, cn, dagLabel, DAGEN, DAGEN_KORT, fmt, ISO_WEEKDAG, jaarLabel, perJaar, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
 import type { Roosterwijziging } from '../lib/types'
 import { LeerkrachtKiezer, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
@@ -205,7 +205,7 @@ function Weekrooster({ klasId }: { klasId: string }) {
             </li>
           ))}
         </ul>
-        <p className="mt-3 border-t border-line pt-2 text-sm font-medium num">Totaal: {slots.length} lesuren</p>
+        <p className="mt-3 border-t border-line pt-2 text-sm font-medium num">Totaal: {aantal(slots.length, 'lesuur', 'lesuren')}</p>
         <p className="mt-1 text-xs text-muted">* = andere leerkrachten dan bij het vak</p>
       </Kaart>
 

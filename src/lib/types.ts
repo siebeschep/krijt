@@ -190,5 +190,15 @@ export interface Activiteit {
 
 /* ───────── Examens ───────── */
 export interface Examenperiode { id: string; naam: string; van: string; tot: string; gepubliceerd: boolean; lessen_verbergen: boolean; studietijd: number }
-export interface Examen { id: string; periode_id: string; lesgroep_id: string; datum: string; begin_tijd: string; eind_tijd: string; lokaal: string | null; opmerking: string | null; studietijd: number | null }
+export interface Pauze { van: string; minuten: number }
+export interface Examen { id: string; periode_id: string; lesgroep_id: string; datum: string; begin_tijd: string; eind_tijd: string; lokaal: string | null; opmerking: string | null; studietijd: number | null; pauzes?: Pauze[] | null }
 export interface Toezicht { id: string; periode_id: string; datum: string; begin_tijd: string; eind_tijd: string; lokaal: string | null; leerkracht_id: string | null; opmerking: string | null }
+
+export interface Vakantie {
+  id: string
+  naam: string
+  van: string
+  tot: string
+  /** enkel op de eerste dag: pas vrij vanaf dit lesuur (null = hele dag) */
+  vanaf_lesuur?: number | null
+}

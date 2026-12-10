@@ -125,7 +125,8 @@ function ActiviteitVorm({ begin, sluit }: { begin: Vorm; sluit: () => void }) {
     const uit: { lesgroep: string; leerkrachten: string[]; datum: string; lesuur: number; begeleid: boolean; lk: string[] }[] = []
     for (let d = f.van, n = 0; d <= f.tot && n < 40; d = plusDagen(d, 1), n++) {
       if (ISO_WEEKDAG(d) > 5 || basis.vakantieOp(d)) continue
-      for (const s of basis.rooster.filter((x) => x.weekdag === ISO_WEEKDAG(d) && overlaptLesuur(tijdelijk, x.lesuur))) {
+      const vrijVanaf = basis.vakantieVanaf(d)?.lesuur ?? 99
+      for (const s of basis.rooster.filter((x) => x.weekdag === ISO_WEEKDAG(d) && x.lesuur < vrijVanaf && overlaptLesuur(tijdelijk, x.lesuur))) {
         const lk = basis.lkVanSlot(s)
         const klas = klasDoetMee(tijdelijk, basis.lesgroep.get(s.lesgroep_id)?.klas_id, basis)
         const begeleid = lk.length > 0 && lk.every((k) => f.leerkrachten.includes(k.id))

@@ -88,12 +88,12 @@ export function MenuKaart() {
 
   return (
     <Kaart titel="Menu" actie={menu && <Knop variant="rand" klein onClick={() => { zet(null); meld('Standaardmenu teruggezet') }}><RotateCcw className="size-4" />Standaard</Knop>}>
-      <p className="mb-3 text-sm text-muted">Kies de volgorde en welke knoppen onderaan op je gsm staan. Vandaag staat altijd eerst.</p>
+      <p className="mb-3 text-sm text-muted"><span className="md:hidden">Kies de volgorde en welke knoppen onderaan op je gsm staan.</span><span className="hidden md:inline">Kies de volgorde van je menu.</span> Vandaag staat altijd eerst.</p>
       <p className="sr-only" aria-live="polite">{stem}</p>
       <Segment label="Waar geldt deze indeling?" waarde={waar} kies={kiesWaar} className="mb-4"
         opties={[{ w: 'account', label: 'Alle toestellen' }, { w: 'toestel', label: 'Enkel dit toestel' }]} />
 
-      <div className="mb-4 rounded-xl bg-surface-2 p-2" role="img" aria-label={`Onderaan op je gsm: ${['Vandaag', ...inBalk.map((n) => n.label), 'Meer'].join(', ')}`}>
+      <div className="mb-4 rounded-xl bg-surface-2 p-2 md:hidden" role="img" aria-label={`Onderaan op je gsm: ${['Vandaag', ...inBalk.map((n) => n.label), 'Meer'].join(', ')}`}>
         <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${inBalk.length + 2}, minmax(0, 1fr))` }}>
           {[{ pad: '/', label: 'Vandaag', icoon: Home }, ...inBalk, { pad: 'meer', label: 'Meer', icoon: MoreHorizontal }].map((n) => (
             <div key={n.pad} className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg bg-surface py-1.5 text-muted">
@@ -115,16 +115,16 @@ export function MenuKaart() {
           const vol = !aan && balk.length >= MAX_BALK
           return (
             <li key={n.pad} data-pad={n.pad}
-              className={cn('flex items-center gap-1 rounded-xl border border-line bg-surface py-1 pr-1 pl-0.5 transition-shadow', sleep?.pad === n.pad && 'relative z-10 shadow-lg ring-2 ring-bord')}>
+              className={cn('flex items-center gap-1 rounded-xl border border-line bg-surface py-1 pr-1 pl-0.5 transition-shadow md:py-1.5', sleep?.pad === n.pad && 'relative z-10 shadow-lg ring-2 ring-bord')}>
               <button type="button" aria-label={`${n.label} verslepen`} tabIndex={-1} onPointerDown={(e) => startSleep(e, n.pad)}
-                className="flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted active:cursor-grabbing">
+                className="flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted active:cursor-grabbing md:hidden">
                 <GripVertical className="size-4" aria-hidden />
               </button>
-              <n.icoon className="size-4 shrink-0 text-muted" aria-hidden />
+              <n.icoon className="size-4 shrink-0 text-muted md:ml-2.5" aria-hidden />
               <span className="min-w-0 flex-1 truncate pl-1.5 text-sm font-medium">{n.label}</span>
               <button type="button" role="switch" aria-checked={aan} onClick={() => wisselBalk(n.pad)} aria-disabled={vol}
                 aria-label={`${n.label} onderaan op de gsm`}
-                className={cn('h-8 shrink-0 rounded-lg px-2 text-xs font-medium whitespace-nowrap', aan ? 'bg-bord-soft text-bord' : 'text-muted hover:bg-surface-2', vol && 'opacity-50')}>
+                className={cn('h-8 shrink-0 rounded-lg px-2 text-xs font-medium whitespace-nowrap md:hidden', aan ? 'bg-bord-soft text-bord' : 'text-muted hover:bg-surface-2', vol && 'opacity-50')}>
                 {aan ? 'Onderaan' : 'In Meer'}
               </button>
               <IconKnop label={`${n.label} omhoog`} disabled={i === 0} onClick={() => verplaats(n.pad, -1)} className="!size-8 max-[359px]:!w-7 disabled:opacity-30"><ArrowUp className="size-4" /></IconKnop>
@@ -133,8 +133,8 @@ export function MenuKaart() {
           )
         })}
       </ol>
-      <p className="mt-2 text-xs text-muted num">{balk.length} van {MAX_BALK} knoppen onderaan gekozen</p>
-      {examenVoor && <p className="mt-1 text-xs text-muted">Tijdens de examens staat Examens tijdelijk vooraan, ook onderaan op je gsm. Daarna zie je weer je eigen indeling.</p>}
+      <p className="mt-2 text-xs text-muted num md:hidden">{balk.length} van {MAX_BALK} knoppen onderaan gekozen</p>
+      {examenVoor && <p className="mt-1 text-xs text-muted">Tijdens de examens staat Examens tijdelijk vooraan<span className="md:hidden">, ook onderaan op je gsm</span>. Daarna zie je weer je eigen indeling.</p>}
     </Kaart>
   )
 }

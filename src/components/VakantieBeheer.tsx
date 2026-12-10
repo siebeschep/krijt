@@ -3,10 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
-import { cn, fmt, vandaag } from '../lib/utils'
-import { Invoer, Kaart, Knop, Veld, Venster, useMeld } from './ui'
+import { aantal, cn, fmt, LESUREN, UREN, vandaag } from '../lib/utils'
+import { Invoer, Kaart, Keuze, Knop, Veld, Venster, useMeld } from './ui'
 
-type Vakantie = { id: string; naam: string; van: string; tot: string }
+type Vakantie = { id: string; naam: string; van: string; tot: string; vanaf_lesuur?: number | null }
 
 /** Vlaamse schoolkalender (decreet: kerst = week van 25/12, krokus = 7de maandag vóór Pasen, Pasen in maart → paasvakantie na Pasen). */
 const VLAANDEREN_2026_2027: Omit<Vakantie, 'id'>[] = [
@@ -21,7 +21,8 @@ const VLAANDEREN_2026_2027: Omit<Vakantie, 'id'>[] = [
 ]
 
 const periode = (v: Vakantie | Omit<Vakantie, 'id'>) =>
-  v.van === v.tot ? fmt(v.van, 'EEEE d MMMM yyyy') : `${fmt(v.van, 'd MMM')} – ${fmt(v.tot, 'd MMM yyyy')}`
+  (v.van === v.tot ? fmt(v.van, 'EEEE d MMMM yyyy') : `${fmt(v.van, 'd MMM')} – ${fmt(v.tot, 'd MMM yyyy')}`)
+  + ((v.vanaf_lesuur ?? 1) > 1 ? ` · ${v.van === v.tot ? '' : 'eerste dag '}vanaf het ${v.vanaf_lesuur}e uur` : '')
 
 export function VakantieBeheer() {
   const { basis } = useMij()
@@ -38,7 +39,7 @@ export function VakantieBeheer() {
     try {
       check(await supabase.from('vakanties').insert(ontbrekend))
       await ververs()
-      meld(`${ontbrekend.length} vakanties en vrije dagen toegevoegd`)
+      meld(`${aantal(ontbrekend.length, 'vakantie of vrije dag', 'vakanties en vrije dagen')} toegevoegd`)
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
   async function wis(v: Vakantie) {
@@ -89,13 +90,14 @@ function VakantieVenster({ v, sluit, klaar }: { v: Partial<Vakantie>; sluit: () 
   const [naam, setNaam] = useState(v.naam ?? '')
   const [van, setVan] = useState(v.van ?? vandaag())
   const [tot, setTot] = useState(v.tot ?? v.van ?? vandaag())
+  const [vanaf, setVanaf] = useState(String(v.vanaf_lesuur ?? ''))
   const [bezig, setBezig] = useState(false)
   const fout = tot < van ? 'De einddatum ligt vóór de begindatum.' : undefined
   async function bewaar() {
     if (!naam.trim() || fout) return
     setBezig(true)
     try {
-      const rij = { naam: naam.trim(), van, tot }
+      const rij = { naam: naam.trim(), van, tot, vanaf_lesuur: Number(vanaf) > 1 ? Number(vanaf) : null }
       check(v.id ? await supabase.from('vakanties').update(rij).eq('id', v.id) : await supabase.from('vakanties').insert(rij))
       await klaar()
       meld(v.id ? 'Vakantie aangepast' : 'Vakantie toegevoegd')
@@ -111,6 +113,12 @@ function VakantieVenster({ v, sluit, klaar }: { v: Partial<Vakantie>; sluit: () 
           <Veld label="Van"><Invoer type="date" value={van} onChange={(e) => { setVan(e.target.value); if (tot < e.target.value) setTot(e.target.value) }} /></Veld>
           <Veld label="Tot en met" fout={fout}><Invoer type="date" value={tot} min={van} onChange={(e) => setTot(e.target.value)} /></Veld>
         </div>
+        <Veld label={van === tot ? 'Geen les vanaf' : 'Eerste dag geen les vanaf'} hint={Number(vanaf) > 1 ? `De lessen vóór het ${vanaf}e uur gaan gewoon door${van === tot ? '' : '; de dagen erna zijn helemaal vrij'}.` : undefined}>
+          <Keuze value={vanaf} onChange={(e) => setVanaf(e.target.value)}>
+            <option value="">De hele dag</option>
+            {UREN().filter((u) => u > 1).map((u) => <option key={u} value={u}>{u}e uur ({LESUREN[u][0]})</option>)}
+          </Keuze>
+        </Veld>
       </div>
     </Venster>
   )

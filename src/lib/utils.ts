@@ -84,7 +84,13 @@ export function relTijd(ts: string) {
   return format(d, 'd MMM', { locale: nlBE })
 }
 
-export const naam = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) => (p ? `${p.voornaam} ${p.achternaam}`.trim() : 'Onbekend')
+/** Netjes aan elkaar: geen dubbele of losse spaties, lege stukken vallen weg */
+export const volleNaam = (...delen: (string | null | undefined)[]) => delen.map((d) => (d ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ')
+/** Stukken tekst met ' · ' ertussen; lege stukken vallen weg (geen losse scheidingstekens) */
+export const zin = (...delen: (string | number | null | undefined | false)[]) => delen.map((d) => (d === false || d == null ? '' : String(d).trim())).filter(Boolean).join(' · ')
+/** "1 les", "3 lessen" */
+export const aantal = (n: number, een: string, meer: string) => `${n} ${n === 1 ? een : meer}`
+export const naam = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) => (p ? volleNaam(p.voornaam, p.achternaam) || 'Onbekend' : 'Onbekend')
 export const initialen = (p?: Pick<Profiel, 'voornaam' | 'achternaam'> | null) =>
   p ? `${p.voornaam[0] ?? ''}${p.achternaam.split(' ').pop()?.[0] ?? ''}`.toUpperCase() : '?'
 

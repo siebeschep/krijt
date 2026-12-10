@@ -24,6 +24,8 @@ export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis:
   if (basis.vakantieOp?.(datum)) return []
   // Tijdens de examens: geen gewone lessen
   if (basis.examenOp?.(datum)) return []
+  // Vrij vanaf een lesuur (bv. klassenraden vanaf het 5e uur): de lessen daarna vallen weg
+  const vrijVanaf = basis.vakantieVanaf?.(datum)?.lesuur ?? 99
   const ids = new Set(lesgroepIds)
   const wd = ISO_WEEKDAG(datum)
   const vandaagW = wijzigingen.filter((w) => w.datum === datum)
@@ -31,7 +33,7 @@ export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis:
   const vervanger = (w?: Roosterwijziging) => (w?.vervanger_id ? basis.leerkracht.get(w.vervanger_id) : undefined)
   const uit: Les[] = []
   for (const s of basis.rooster) {
-    if (s.weekdag !== wd) continue
+    if (s.weekdag !== wd || s.lesuur >= vrijVanaf) continue
     const vast = basis.lkVanSlot(s)
     const w = zoekW(s.lesgroep_id, s.lesuur) ?? activiteitVoorLes(basis, datum, s.lesuur, s.lesgroep_id, vast.map((k) => k.id))
     const mijn = alsLeerkracht

@@ -5,7 +5,7 @@ import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Rapportperiode } from '../lib/types'
-import { cn, fmt, jaarLabel, perJaar, vandaag } from '../lib/utils'
+import { aantal, cn, fmt, jaarLabel, perJaar, vandaag } from '../lib/utils'
 import { useRapportOpen, useRapportperiodes } from '../lib/resultaten'
 import { Invoer, Kaart, Knop, Laden, Veld, Venster, useMeld } from './ui'
 
@@ -58,7 +58,7 @@ export function RapportBeheer() {
             </p>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">Open voor</span>
-              <span className="text-sm text-muted">{klassenOpen.length ? `${klassenOpen.length} van ${basis.klassen.length} klassen` : 'nog geen enkele klas'}</span>
+              <span className="text-sm text-muted">{klassenOpen.length ? `${klassenOpen.length} van ${aantal(basis.klassen.length, 'klas', 'klassen')}` : 'nog geen enkele klas'}</span>
               <span className="flex-1" />
               <Knop variant="rand" klein onClick={() => zet(p, basis.klassen.map((k) => k.id), !alleOpen)}>{alleOpen ? 'Voor alle klassen sluiten' : 'Voor alle klassen openzetten'}</Knop>
             </div>

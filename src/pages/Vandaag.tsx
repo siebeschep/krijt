@@ -6,7 +6,7 @@ import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
 import { markeerGezien } from '../lib/gezien'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
-import { huidigeExamenperiode, useExamens, useToezichten } from '../lib/examens'
+import { nogTeGaan, uurTekst, huidigeExamenperiode, useExamens, useToezichten } from '../lib/examens'
 import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
 import { MeldingenUitnodiging } from '../components/Meldingen'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
@@ -157,9 +157,9 @@ export function Vandaag() {
   const exAlle = useExamens(examen ? [examen.id] : [])
   const tzAlle = useToezichten(examen && rol === 'leerkracht' ? [examen.id] : [])
   // Leerling/ouder: examens van de klas; leerkracht: examens van de eigen vakken
-  const mijnExamens = (exAlle.data ?? []).filter((e) => (rol === 'leerkracht' ? basis.geeftLes(e.lesgroep_id, ik.id) : lesgroepIds.includes(e.lesgroep_id)) && e.datum >= vandaag())
+  const mijnExamens = (exAlle.data ?? []).filter((e) => (rol === 'leerkracht' ? basis.geeftLes(e.lesgroep_id, ik.id) : lesgroepIds.includes(e.lesgroep_id)) && nogTeGaan(e))
   const mijnLkId = basis.mijnLk(ik.id)?.id
-  const mijnToezichten = (tzAlle.data ?? []).filter((t) => t.leerkracht_id === mijnLkId && t.datum >= vandaag())
+  const mijnToezichten = (tzAlle.data ?? []).filter((t) => t.leerkracht_id === mijnLkId && nogTeGaan(t))
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
   // Activiteiten vandaag en de komende schooldag
   const volgendeDag = plusDagen(dag, ISO_WEEKDAG(dag) === 5 ? 3 : 1)
@@ -254,7 +254,7 @@ export function Vandaag() {
             <span className="block text-sm opacity-80">{examen.naam}</span>
             {[...mijnToezichten, ...mijnExamens].sort((a, b) => a.datum.localeCompare(b.datum) || a.begin_tijd.localeCompare(b.begin_tijd)).slice(0, 4).map((x) => (
               <span key={x.id} className="block font-semibold">
-                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? `${basis.vakVan(x.lesgroep_id)?.naam ?? ''}${rol === 'leerkracht' ? ` ${basis.klas.get(basis.lesgroep.get(x.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}` : 'toezicht'} · {x.begin_tijd.slice(0, 5)}–{x.eind_tijd.slice(0, 5)}{x.lokaal ? ` · ${x.lokaal}` : ''}
+                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? `${basis.vakVan(x.lesgroep_id)?.naam ?? ''}${rol === 'leerkracht' ? ` ${basis.klas.get(basis.lesgroep.get(x.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}` : 'toezicht'} · {uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}
               </span>
             ))}
             <span className="mt-1 block text-sm opacity-80">{rol === 'leerkracht' ? [mijnExamens.length && `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} van jouw vakken`, mijnToezichten.length && `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'}`].filter(Boolean).join(' · ') : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>

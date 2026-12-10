@@ -4,7 +4,7 @@ import { ChevronRight, KeyRound, Pencil, Pin, PinOff, Plus, Search, Trash2, User
 import { lkNaam, lkNamen, useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Leerkracht, Profiel, Rol } from '../lib/types'
-import { cn, DAGEN_KORT, jaarLabel, klasVolgorde, LESUREN, perJaar, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
+import { aantal, cn, DAGEN_KORT, volleNaam, jaarLabel, klasVolgorde, LESUREN, perJaar, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
 import { RoosterBeheer } from './RoosterBeheer'
 import { KlasOpties, LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
@@ -93,7 +93,7 @@ function Gebruikers() {
             {zonderRol.map((a) => (
               <li key={a.id} className="flex items-center gap-3 py-2">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{`${a.voornaam} ${a.achternaam}`.trim() || a.email}</span>
+                  <span className="block truncate font-medium">{volleNaam(a.voornaam, a.achternaam) || a.email}</span>
                   <span className="block truncate text-xs text-muted">{a.email || (a.gebruikersnaam && `@${a.gebruikersnaam}`)}</span>
                 </span>
                 <Knop klein onClick={() => setDoel({ soort: 'rol', a })}>Rol geven</Knop>
@@ -122,7 +122,7 @@ function Gebruikers() {
         })}
         {!lijst.length && <li className="p-6 text-center text-muted">Niemand gevonden.</li>}
       </ul>
-      <p className="mt-2 text-xs text-muted">{lijst.length} van {basis.profielen.length} gebruikers</p>
+      <p className="mt-2 text-xs text-muted">{lijst.length} van {aantal(basis.profielen.length, 'gebruiker', 'gebruikers')}</p>
 
       <GebruikerFormulier doel={doel} sluit={() => setDoel(null)}
         email={doel?.soort === 'bewerk' ? emails?.[doel.p.id] : doel?.soort === 'rol' ? doel.a.email : undefined}
@@ -194,13 +194,13 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
     setBezig(true)
     try {
       if (doel.soort === 'nieuw') {
-        const r = await gebruikersApi({ actie: 'maak', ...f, email: f.email.trim() || undefined, gebruikersnaam: f.gebruikersnaam.trim() || undefined, leerkracht_id: lkId })
+        const r = await gebruikersApi({ actie: 'maak', ...f, voornaam: volleNaam(f.voornaam), achternaam: volleNaam(f.achternaam), email: f.email.trim() || undefined, gebruikersnaam: f.gebruikersnaam.trim() || undefined, leerkracht_id: lkId })
         if (r?.waarschuwing) meld(r.waarschuwing, true)
-        setGemaakt({ naam: `${f.voornaam} ${f.achternaam}`.trim(), email: f.email.trim().toLowerCase(), gebruikersnaam: f.gebruikersnaam.trim(), ww: f.wachtwoord })
+        setGemaakt({ naam: volleNaam(f.voornaam, f.achternaam), email: f.email.trim().toLowerCase(), gebruikersnaam: f.gebruikersnaam.trim(), ww: f.wachtwoord })
       } else {
         const id = doel.soort === 'bewerk' ? doel.p.id : doel.a.id
-        await gebruikersApi({ actie: 'wijzig', id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined, gebruikersnaam: f.gebruikersnaam.trim() !== (gebruikersnaam ?? '') ? f.gebruikersnaam.trim() : undefined, leerkracht_id: lkId && lkId !== huidigLk ? lkId : undefined })
-        meld(doel.soort === 'rol' ? `${f.voornaam} kan nu aanmelden als ${ROL_LABEL[f.rol].toLowerCase()}` : `${f.voornaam} ${f.achternaam} opgeslagen`)
+        await gebruikersApi({ actie: 'wijzig', id, voornaam: volleNaam(f.voornaam), achternaam: volleNaam(f.achternaam), rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined, gebruikersnaam: f.gebruikersnaam.trim() !== (gebruikersnaam ?? '') ? f.gebruikersnaam.trim() : undefined, leerkracht_id: lkId && lkId !== huidigLk ? lkId : undefined })
+        meld(doel.soort === 'rol' ? `${volleNaam(f.voornaam)} kan nu aanmelden als ${ROL_LABEL[f.rol].toLowerCase()}` : `${volleNaam(f.voornaam, f.achternaam)} opgeslagen`)
       }
       await ververs()
       sluit()
@@ -312,7 +312,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
       </Venster>
       <Venster open={wis} sluit={() => setWis(false)} titel="Gebruiker verwijderen?"
         voet={<><Knop variant="rand" onClick={() => setWis(false)}>Annuleren</Knop><Knop variant="gevaar" onClick={verwijder} bezig={bezig}>Definitief verwijderen</Knop></>}>
-        <p>{`${f.voornaam} ${f.achternaam}`.trim() || f.email} verliest meteen toegang. Punten, berichten en taakstatus van deze persoon worden ook verwijderd.</p>
+        <p>{volleNaam(f.voornaam, f.achternaam) || f.email} verliest meteen toegang. Punten, berichten en taakstatus van deze persoon worden ook verwijderd.</p>
       </Venster>
     </>
   )
@@ -348,13 +348,13 @@ function Leerkrachten() {
     try {
       const profiel = bewerk.id ? basis.leerkracht.get(bewerk.id)?.profiel_id : undefined
       // Heeft de leerkracht een account? Dan is het e-mailadres dat van de account (één bron).
-      const rij = { voornaam: bewerk.voornaam.trim(), achternaam: bewerk.achternaam.trim(), ...(profiel ? {} : { email: email || null }) }
+      const rij = { voornaam: volleNaam(bewerk.voornaam), achternaam: volleNaam(bewerk.achternaam), ...(profiel ? {} : { email: email || null }) }
       if (profiel && email !== (emails.data?.[bewerk.id!] ?? '')) await gebruikersApi({ actie: 'wijzig', id: profiel, email })
       if (bewerk.id) check(await supabase.from('leerkrachten').update(rij).eq('id', bewerk.id))
       else check(await supabase.from('leerkrachten').insert(rij))
       if (profiel) await qc.invalidateQueries({ queryKey: ['emails'] })
       await ververs()
-      meld(`${rij.voornaam} ${rij.achternaam} opgeslagen`)
+      meld(`${volleNaam(rij.voornaam, rij.achternaam)} opgeslagen`)
       setBewerk(null)
     } catch (e) { setFout(/duplicate|unique/i.test((e as Error).message) ? 'Dit e-mailadres hoort al bij een andere leerkracht.' : (e as Error).message) }
   }
@@ -409,7 +409,7 @@ function Leerkrachten() {
 
       <Venster open={!!bewerk && !wis} breed={!!bewerk?.id} sluit={() => setBewerk(null)} titel={bewerk?.id ? 'Leerkracht bewerken' : 'Nieuwe leerkracht'}
         voet={<>
-          {bewerk?.id && <Knop variant="kaal" className="mr-auto px-3 text-rood" aria-label="Leerkracht verwijderen" onClick={() => setWis({ id: bewerk.id!, naam: `${bewerk.voornaam} ${bewerk.achternaam}`.trim() })}><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
+          {bewerk?.id && <Knop variant="kaal" className="mr-auto px-3 text-rood" aria-label="Leerkracht verwijderen" onClick={() => setWis({ id: bewerk.id!, naam: volleNaam(bewerk.voornaam, bewerk.achternaam) })}><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
           <Knop variant="rand" onClick={() => setBewerk(null)}>Annuleren</Knop><Knop onClick={bewaar}>Opslaan</Knop>
         </>}>
         {bewerk && (

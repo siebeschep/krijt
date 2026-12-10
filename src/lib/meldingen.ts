@@ -28,16 +28,16 @@ export function useMeldingen(): Record<string, { n: number; uitleg: string }> {
   })
 
   const uit: Record<string, { n: number; uitleg: string }> = {}
-  const zet = (pad: string, n: number, uitleg: string) => { if (n > 0) uit[pad] = { n, uitleg } }
+  const zet = (pad: string, n: number, een: string, meer: string) => { if (n > 0) uit[pad] = { n, uitleg: n === 1 ? een : meer } }
 
   if (rol !== 'admin') {
     // Enkel wijzigingen die je nog niet bekeek (in de agenda of via Vandaag)
     const lessen = [nu, morgen].flatMap((d) => lessenOpDag(d, lesgroepIds, basis, wijz.data ?? [], alsLk)).filter((l) => !l.wijziging || !gezien.has(wijzSleutel(l.wijziging)))
-    zet('/', telWijzigingen(lessen), 'nieuwe roosterwijzigingen vandaag en morgen')
+    zet('/', telWijzigingen(lessen), 'nieuwe roosterwijziging vandaag of morgen', 'nieuwe roosterwijzigingen vandaag en morgen')
   }
   if (rol === 'leerling' || rol === 'ouder') {
     const klaar = status.data
-    zet('/taken', (items.data ?? []).filter((i) => i.type !== 'info' && !klaar?.has(i.id)).length, 'taken en toetsen deze week nog niet afgevinkt')
+    zet('/taken', (items.data ?? []).filter((i) => i.type !== 'info' && !klaar?.has(i.id)).length, 'taak of toets deze week nog niet afgevinkt', 'taken en toetsen deze week nog niet afgevinkt')
   }
   if (rol === 'leerkracht' && onderwerpen.data && wijzWeek.data) {
     let n = 0
@@ -46,10 +46,10 @@ export function useMeldingen(): Record<string, { n: number; uitleg: string }> {
       n += lessenOpDag(d, lesgroepIds, basis, wijzWeek.data, alsLk)
         .filter((l) => l.status !== 'vervalt' && !onderwerpen.data.has(onderwerpSleutel(l.lesgroep_id, d, l.lesuur))).length
     }
-    zet('/agenda', n, 'lessen zonder lesonderwerp deze week')
+    zet('/agenda', n, 'les zonder lesonderwerp deze week', 'lessen zonder lesonderwerp deze week')
   }
-  if (beheert) zet('/resultaten', (evals.data ?? []).filter((e) => !e.gepubliceerd).length, 'evaluaties nog niet gepubliceerd')
-  zet('/berichten', ongelezen, 'ongelezen berichten')
-  if (rol === 'admin') zet('/afwezigheden', teWettigen.data?.length ?? 0, 'afwezigheden nog te wettigen')
+  if (beheert) zet('/resultaten', (evals.data ?? []).filter((e) => !e.gepubliceerd).length, 'evaluatie nog niet gepubliceerd', 'evaluaties nog niet gepubliceerd')
+  zet('/berichten', ongelezen, 'ongelezen bericht', 'ongelezen berichten')
+  if (rol === 'admin') zet('/afwezigheden', teWettigen.data?.length ?? 0, 'afwezigheid nog te wettigen', 'afwezigheden nog te wettigen')
   return uit
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarPlus, Trash2 } from 'lucide-react'
-import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
+import { geenLesdag, lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
 import type { Roosterwijziging } from '../lib/types'
@@ -126,12 +126,14 @@ export function LesuurVenster({ sluit, klasId, weekdag, lesuur, datum, lesgroepI
     if (periode === 'periode' && tot < van) return 'De einddatum ligt vóór de begindatum.'
     if (!D.length) return 'Kies minstens één dag.'
     if (!bezet && wat === 'extra' && !lesgroep) return 'Kies een vak.'
+    if (!bezet && wat === 'extra') for (const d of D) { const geen = geenLesdag(basis, d, true, lesuur); if (geen) return geen }
     if (bezet && !magLg(L)) return 'Je kan enkel lessen van je eigen vak aanpassen.'
     if (wat === 'verplaatsen') {
       for (const d of D) {
         const t = doelVan(d)
         if (!t) return 'Kies een dag.'
-        if (ISO_WEEKDAG(t) > 5) return 'Kies een schooldag.'
+        const geen = geenLesdag(basis, t, true, naarUur)
+        if (geen) return geen
         if (t === d && naarUur === lesuur) return 'Kies een ander moment om naartoe te verplaatsen.'
         const b = bezetDoor(t, naarUur)
         if (b) return `${hoofdletter(fmt(t, 'EEEE d MMMM'))} heeft ${klas?.naam} het ${naarUur}e uur al ${b}. Kies een ander moment.`
