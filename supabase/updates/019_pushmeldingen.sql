@@ -137,6 +137,9 @@ begin
       (select '/berichten/' || b.draad_id from public.berichten b where b.id = r.bericht_id));
   end loop;
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_berichten on public.ontvangers;
 create trigger push_berichten after insert on public.ontvangers referencing new table as nieuw for each statement execute function privaat.na_ontvangers();
@@ -151,6 +154,9 @@ begin
     end loop;
   end if;
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_evaluatie on public.evaluaties;
 create trigger push_evaluatie after update of gepubliceerd on public.evaluaties for each row execute function privaat.na_evaluatie();
@@ -163,6 +169,9 @@ begin
   if e is null or not e.gepubliceerd then return null; end if;
   perform privaat.meld(privaat.leerling_en_ouders(new.leerling_id), 'resultaten',
     case when tg_op = 'UPDATE' and old.score is not null then 'Resultaat aangepast · ' else 'Nieuw resultaat · ' end || coalesce(privaat.vak_van(e.lesgroep_id), ''), e.titel, '/resultaten');
+  return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
   return null;
 end $$;
 drop trigger if exists push_score on public.scores;
@@ -181,7 +190,7 @@ begin
            array_agg(distinct k.profiel_id) filter (where k.profiel_id is not null) as vervangers,
            l.klas_id
       from nieuw n join public.lesgroepen l on l.id = n.lesgroep_id
-      left join public.leerkrachten k on k.id = n.vervanger
+      left join public.leerkrachten k on k.id = n.vervanger_id
      where n.datum between current_date and current_date + 14
        and not (n.soort = 'vervalt' and n.koppel is not null)  -- bij verplaatsen: één melding (de nieuwe les)
      group by n.lesgroep_id, l.klas_id
@@ -197,6 +206,9 @@ begin
       'rooster', 'Roosterwijziging · ' || coalesce(privaat.vak_van(r.lesgroep_id), ''), v_tekst, '/agenda');
   end loop;
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_rooster on public.roosterwijzigingen;
 create trigger push_rooster after insert on public.roosterwijzigingen referencing new table as nieuw for each statement execute function privaat.na_roosterwijziging();
@@ -209,6 +221,9 @@ begin
     case new.type when 'toets' then 'Nieuwe toets · ' when 'meebrengen' then 'Meebrengen · ' else 'Nieuwe taak · ' end || coalesce(privaat.vak_van(new.lesgroep_id), ''),
     new.titel || ' · ' || privaat.dag(new.datum), case when new.type = 'toets' then '/taken' else '/taken' end);
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_item on public.agenda_items;
 create trigger push_item after insert on public.agenda_items for each row execute function privaat.na_item();
@@ -218,6 +233,9 @@ create or replace function privaat.na_rapport_open() returns trigger language pl
 begin
   perform privaat.meld(privaat.klas_en_ouders(new.klas_id), 'rapport', 'Je rapport staat klaar',
     (select naam from public.rapportperiodes where id = new.periode_id), '/rapport');
+  return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
   return null;
 end $$;
 drop trigger if exists push_rapport on public.rapport_open;
@@ -243,6 +261,9 @@ begin
     end if;
   end loop;
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_afwezigheid on public.afwezigheden;
 create trigger push_afwezigheid after insert on public.afwezigheden referencing new table as nieuw for each statement execute function privaat.na_afwezigheid();
@@ -257,6 +278,9 @@ begin
     end loop;
   end if;
   return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
+  return null;
 end $$;
 drop trigger if exists push_examenperiode on public.examenperiodes;
 create trigger push_examenperiode after update of gepubliceerd on public.examenperiodes for each row execute function privaat.na_examenperiode();
@@ -266,6 +290,9 @@ begin
   if new.leerkracht_id is null or (tg_op = 'UPDATE' and old.leerkracht_id is not distinct from new.leerkracht_id) then return null; end if;
   perform privaat.meld(coalesce((select array[profiel_id] from public.leerkrachten where id = new.leerkracht_id and profiel_id is not null), '{}'), 'examens',
     'Nieuw toezicht', privaat.dag(new.datum) || ', ' || to_char(new.begin_tijd, 'HH24:MI') || '–' || to_char(new.eind_tijd, 'HH24:MI') || coalesce(' · ' || new.lokaal, ''), '/examens');
+  return null;
+exception when others then
+  raise warning 'melding overgeslagen: %', sqlerrm;
   return null;
 end $$;
 drop trigger if exists push_toezicht on public.toezichten;
