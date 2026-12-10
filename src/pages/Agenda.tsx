@@ -9,6 +9,7 @@ import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeVoor, TY
 import { ItemDetail, ItemFormulier } from '../components/Items'
 import { LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
+import { LesDetail } from '../components/LesDetail'
 
 function ItemChip({ item, klaar, open }: { item: AgendaItem; klaar?: boolean; open: (i: AgendaItem) => void }) {
   const m = TYPE_META[item.type]
@@ -31,6 +32,7 @@ export function Agenda() {
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item?: AgendaItem | null; datum?: string; lesgroep?: string; lesuur?: number } | null>(params.get('nieuw') ? {} : null)
   const [alleWijz, setAlleWijz] = useState(false)
+  const [detail, setDetail] = useState<{ datum: string; les: Les } | null>(null)
   const [wijzig, setWijzig] = useState<{ datum: string; les?: Les; lesuur?: number } | null>(null)
 
   useEffect(() => {
@@ -68,25 +70,30 @@ export function Agenda() {
     setParams({})
   }
   const klikLes = (d: string, l?: Les, u?: number) => {
-    if (rol === 'admin') return setWijzig({ datum: d, les: l, lesuur: u })
-    if (rol === 'leerkracht') {
-      if (l && !basis.geeftLes(l.lesgroep_id, ik.id) && !l.leerkrachten.some((k) => k.profiel_id === ik.id)) return
-      setForm({ datum: d, lesgroep: l?.lesgroep_id, lesuur: l?.lesuur ?? u })
-    }
+    if (l) return setDetail({ datum: d, les: l })
+    if (rol === 'admin') return setWijzig({ datum: d, lesuur: u })
+    if (rol === 'leerkracht') setForm({ datum: d, lesuur: u })
   }
   const klaar = status.data
   const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
 
+  /** Klikbaar vlak dat zelf knoppen (taak-chips) mag bevatten. */
+  const knop = (fn: () => void) => ({
+    role: 'button', tabIndex: 0,
+    onClick: (e: React.MouseEvent) => { e.stopPropagation(); fn() },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fn() } },
+  })
+  const tegelStijl = (l: Les) => {
+    const kleur = l.status === 'vervalt' ? 'var(--rood)' : basis.vakVan(l.lesgroep_id)?.kleur ?? 'var(--bord)'
+    return { background: `color-mix(in srgb, ${kleur} 11%, var(--surface))`, borderLeftColor: kleur }
+  }
   const lesInhoud = (l: Les, d: string) => {
     const lg = basis.lesgroep.get(l.lesgroep_id)
     const vak = basis.vak.get(lg?.vak_id ?? '')
     const uitleg = wijzigingTekst(l, pNaam)
     return (
       <>
-        <div className="flex items-center gap-1.5">
-          <span className="size-2 shrink-0 rounded-full" style={{ background: vak?.kleur }} />
-          <span className={cn('truncate text-[13px] font-semibold', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}</span>
-        </div>
+        <span className={cn('block truncate text-[13px] font-semibold', l.status === 'vervalt' && 'line-through opacity-60')} style={{ color: `color-mix(in srgb, ${vak?.kleur ?? 'var(--ink)'} 78%, var(--ink))` }}>{vak?.naam}</span>
         <p className="truncate text-[11px] text-muted" title={uitleg}>
           {rol === 'leerkracht' ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>
         </p>
@@ -122,7 +129,7 @@ export function Agenda() {
           </>
         }
       />
-      {rol === 'admin' && <p className="-mt-3 mb-4 text-sm text-muted">Kies een les om ze voor die dag te wijzigen, of een leeg uur voor een extra les.</p>}
+      {rol === 'admin' && <p className="-mt-3 mb-4 text-sm text-muted">Kies een les voor alle info of om ze voor die dag te wijzigen. Kies een leeg uur voor een extra les.</p>}
       {(() => {
         const gewijzigd = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
         if (!gewijzigd.length) return null
@@ -173,8 +180,9 @@ export function Agenda() {
                 <div key={d} onClick={() => !ll.length && beheert && klikLes(d, undefined, u)}
                   className={cn('min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && 'cursor-pointer hover:bg-surface-2/60')}>
                   {ll.map((l) => (
-                    <div key={l.sleutel} onClick={(e) => { e.stopPropagation(); klikLes(d, l) }}
-                      className={cn('rounded-lg px-1.5 py-1', beheert && 'cursor-pointer hover:bg-surface-2', l.status === 'vervalt' && 'bg-rood-soft/50', l.status === 'extra' && 'bg-bord-soft/70')}>
+                    <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l)}
+                      aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${fmt(d, 'EEEE')} ${l.lesuur}e uur – meer info`}
+                      className={cn('block h-full w-full cursor-pointer rounded-xl border-l-[3px] px-2 py-1.5 text-left transition-[filter,box-shadow] hover:shadow-sm hover:brightness-[.97]', l.status === 'vervalt' && 'opacity-80', l.status === 'extra' && 'ring-1 ring-bord')}>
                       {lesInhoud(l, d)}
                     </div>
                   ))}
@@ -218,12 +226,16 @@ export function Agenda() {
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
                 {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen gepland op deze dag.</p>}
                 {dagLessen.map((l) => (
-                  <div key={l.sleutel} onClick={() => klikLes(d, l)} className={cn('flex gap-3 border-b border-line p-3 last:border-0', l.status === 'vervalt' && 'bg-rood-soft/40', l.status === 'extra' && 'bg-bord-soft/60')}>
-                    <div className="w-11 shrink-0 text-right num">
+                  <div key={l.sleutel} {...knop(() => klikLes(d, l))} className="flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0"
+                    aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${l.lesuur}e uur – meer info`}>
+                    <div className="w-11 shrink-0 self-center text-right num">
                       <p className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</p>
                       <p className="text-[11px] text-muted">{l.lesuur}e</p>
                     </div>
-                    <div className="min-w-0 flex-1">{lesInhoud(l, d)}</div>
+                    <div className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-xl border-l-[3px] px-2.5 py-2', l.status === 'extra' && 'ring-1 ring-bord')} style={tegelStijl(l)}>
+                      <div className="min-w-0 flex-1">{lesInhoud(l, d)}</div>
+                      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -232,6 +244,10 @@ export function Agenda() {
         })()}
       </div>
 
+      <LesDetail les={detail?.les ?? null} datum={detail?.datum ?? vandaag()} items={items.data ?? []} klaar={klaar} sluit={() => setDetail(null)}
+        openItem={(i) => { setDetail(null); setOpen(i) }}
+        nieuwItem={() => { const x = detail; setDetail(null); setForm({ datum: x?.datum, lesgroep: x?.les.lesgroep_id, lesuur: x?.les.lesuur }) }}
+        wijzig={rol === 'admin' ? () => { const x = detail; setDetail(null); setWijzig({ datum: x!.datum, les: x!.les }) } : undefined} />
       <ItemDetail item={open} klaar={open ? klaar?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setForm({ item: i }) }} />
       <ItemFormulier open={!!form} item={form?.item} standaardDatum={form?.datum} standaardLesgroep={form?.lesgroep} standaardLesuur={form?.lesuur}
         sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }} />

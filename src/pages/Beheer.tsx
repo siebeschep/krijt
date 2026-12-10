@@ -40,7 +40,7 @@ export function Beheer() {
 }
 
 /* ───────── Gebruikers ───────── */
-type Account = { id: string; email: string; aangemaakt: string; voornaam: string; achternaam: string }
+type Account = { id: string; email: string; aangemaakt: string; voornaam: string; achternaam: string; heeftRol?: boolean; startwachtwoord?: boolean }
 type Doel = { soort: 'nieuw' } | { soort: 'bewerk'; p: Profiel } | { soort: 'rol'; a: Account }
 
 function Gebruikers() {
@@ -51,7 +51,8 @@ function Gebruikers() {
   const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as { emails: Record<string, string>; accounts?: Account[] }, staleTime: 60_000 })
   const emails = accounts.data?.emails
   const kinderen = useQuery({ queryKey: ['ouder_kind_alle'], queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[] })
-  const zonderRol = (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id))
+  const zonderRol = (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id) && !a.heeftRol)
+  const startww = new Set((accounts.data?.accounts ?? []).filter((a) => a.startwachtwoord).map((a) => a.id))
 
   const lijst = useMemo(() => {
     const t = zoek.trim().toLowerCase()
@@ -98,7 +99,7 @@ function Gebruikers() {
               <button type="button" onClick={() => setDoel({ soort: 'bewerk', p })} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2/60" aria-label={`${naam(p)} bewerken`}>
                 <Avatar p={p} klein />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{naam(p)}</span>
+                  <span className="flex items-center gap-2"><span className="truncate font-medium">{naam(p)}</span>{startww.has(p.id) && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-semibold text-muted" title="Heeft nog geen eigen wachtwoord gekozen">Startwachtwoord</span>}</span>
                   <span className="block truncate text-xs text-muted">{[ROL_LABEL[p.rol], extra, emails?.[p.id]].filter(Boolean).join(' · ')}</span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
@@ -130,6 +131,7 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
   const [bezig, setBezig] = useState(false)
   const [kindZoek, setKindZoek] = useState('')
   const [wis, setWis] = useState(false)
+  const [gemaakt, setGemaakt] = useState<{ naam: string; email: string; ww: string } | null>(null)
 
   const huidigLk = profiel ? basis.mijnLk(profiel.id)?.id ?? '' : ''
   const vrijeLk = basis.leerkrachten.filter((k) => !k.profiel_id || k.id === huidigLk)
@@ -165,7 +167,10 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
   }
 
   const leerlingen = basis.profielen.filter((p) => p.rol === 'leerling' && !f.kinderen.includes(p.id) && (!kindZoek || naam(p).toLowerCase().includes(kindZoek.toLowerCase()))).slice(0, 6)
-  const ververs = () => Promise.all([qc.invalidateQueries({ queryKey: ['basis'] }), qc.invalidateQueries({ queryKey: ['emails'] }), qc.invalidateQueries({ queryKey: ['ouder_kind_alle'] }), qc.invalidateQueries({ queryKey: ['leerkracht-emails'] })])
+  const ververs = async () => {
+    await qc.invalidateQueries({ queryKey: ['basis'] })
+    await Promise.all([qc.invalidateQueries({ queryKey: ['emails'] }), qc.invalidateQueries({ queryKey: ['ouder_kind_alle'] }), qc.invalidateQueries({ queryKey: ['leerkracht-emails'] })])
+  }
   const lkId = f.rol === 'leerkracht' && lk ? lk : undefined
 
   const bewaar = async () => {
@@ -175,7 +180,8 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
     try {
       if (doel.soort === 'nieuw') {
         const r = await gebruikersApi({ actie: 'maak', ...f, leerkracht_id: lkId })
-        meld(r?.waarschuwing ?? `Account voor ${f.voornaam} gemaakt. Geef het wachtwoord veilig door.`, !!r?.waarschuwing)
+        if (r?.waarschuwing) meld(r.waarschuwing, true)
+        setGemaakt({ naam: `${f.voornaam} ${f.achternaam}`.trim(), email: f.email.trim().toLowerCase(), ww: f.wachtwoord })
       } else {
         const id = doel.soort === 'bewerk' ? doel.p.id : doel.a.id
         await gebruikersApi({ actie: 'wijzig', id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined, leerkracht_id: lkId && lkId !== huidigLk ? lkId : undefined })
@@ -257,7 +263,7 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
               )}
             </Veld>
           )}
-          <Veld label={doel?.soort === 'nieuw' ? 'Wachtwoord' : 'Nieuw wachtwoord (optioneel)'} hint="Minstens 8 tekens. Geef het door aan de gebruiker.">
+          <Veld label={doel?.soort === 'nieuw' ? 'Startwachtwoord' : 'Nieuw startwachtwoord (optioneel)'} hint={doel?.soort === 'nieuw' ? 'Geef dit door. Bij de eerste aanmelding kiest de gebruiker zelf een eigen wachtwoord.' : 'Voor als iemand het wachtwoord vergat. Bij de volgende aanmelding kiest de gebruiker opnieuw zelf een wachtwoord.'}>
             <div className="flex gap-2">
               <Invoer value={f.wachtwoord} onChange={(e) => setF({ ...f, wachtwoord: e.target.value })} placeholder={doel?.soort === 'nieuw' ? '' : 'Laat leeg om te behouden'} autoComplete="off" autoCapitalize="none" />
               <Knop type="button" variant="rand" className="shrink-0" onClick={() => setF({ ...f, wachtwoord: wachtwoordVoorstel() })} aria-label="Wachtwoord voorstellen"><KeyRound className="size-4" /></Knop>
@@ -265,6 +271,22 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
           </Veld>
           <button type="submit" hidden />
         </form>
+      </Venster>
+      <Venster open={!!gemaakt} sluit={() => setGemaakt(null)} titel="Account gemaakt"
+        voet={<Knop onClick={() => setGemaakt(null)}>Klaar</Knop>}>
+        {gemaakt && (
+          <div className="space-y-3">
+            <p>Geef deze gegevens door aan <b className="font-semibold">{gemaakt.naam}</b>. Bij de eerste aanmelding kiest {gemaakt.naam.split(' ')[0]} zelf een nieuw wachtwoord.</p>
+            <dl className="rounded-xl bg-surface-2 p-3 text-sm">
+              <dt className="text-muted">Website</dt><dd className="mb-2 font-medium break-all">{location.origin + import.meta.env.BASE_URL}</dd>
+              <dt className="text-muted">E-mailadres</dt><dd className="mb-2 font-medium break-all">{gemaakt.email}</dd>
+              <dt className="text-muted">Startwachtwoord</dt><dd className="font-mono text-base font-semibold">{gemaakt.ww}</dd>
+            </dl>
+            <Knop variant="rand" className="w-full" onClick={async () => {
+              try { await navigator.clipboard.writeText(`Krijt: ${location.origin + import.meta.env.BASE_URL}\nE-mail: ${gemaakt.email}\nStartwachtwoord: ${gemaakt.ww}`); meld('Gekopieerd') } catch { meld('Kopiëren lukte niet', true) }
+            }}>Kopieer gegevens</Knop>
+          </div>
+        )}
       </Venster>
       <Venster open={wis} sluit={() => setWis(false)} titel="Gebruiker verwijderen?"
         voet={<><Knop variant="rand" onClick={() => setWis(false)}>Annuleren</Knop><Knop variant="gevaar" onClick={verwijder} bezig={bezig}>Definitief verwijderen</Knop></>}>

@@ -172,6 +172,8 @@ function PuntenIngeven() {
     .filter((l) => l && (rol === 'admin' || basis.geeftLes(l.id, ik.id)))
     .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')), [lesgroepIds, basis, rol, ik.id])
   const [lgId, setLgId] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('lesgroep')
+    if (q && mijn.some((m) => m.id === q)) return q
     try { const s = localStorage.getItem('krijt-lesgroep'); if (s && mijn.some((m) => m.id === s)) return s } catch { /* */ }
     return mijn[0]?.id ?? ''
   })

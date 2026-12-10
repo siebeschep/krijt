@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
         email: String(email).trim().toLowerCase(),
         password: wachtwoord,
         email_confirm: true,
-        user_metadata: { voornaam, achternaam: achternaam ?? "" },
+        user_metadata: { voornaam, achternaam: achternaam ?? "", nieuw_wachtwoord: true },
         app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "" },
       });
       if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres bestaat al" : error.message }, 400);
@@ -68,6 +68,11 @@ Deno.serve(async (req) => {
       if (wachtwoord) {
         if (String(wachtwoord).length < 8) return json({ error: "Wachtwoord: minstens 8 tekens" }, 400);
         attrs.password = wachtwoord;
+        // Nieuw startwachtwoord: bij de volgende aanmelding kiest de gebruiker zelf een wachtwoord.
+        if (id !== auth.user.id) {
+          const { data: huidig } = await admin.auth.admin.getUserById(id);
+          attrs.user_metadata = { ...(huidig?.user?.user_metadata ?? {}), nieuw_wachtwoord: true };
+        }
       }
       if (email) {
         if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
@@ -112,6 +117,7 @@ Deno.serve(async (req) => {
         accounts: data.users.map((u) => ({
           id: u.id, email: u.email, aangemaakt: u.created_at,
           voornaam: u.user_metadata?.voornaam ?? "", achternaam: u.user_metadata?.achternaam ?? "",
+          heeftRol: !!u.app_metadata?.rol, startwachtwoord: u.user_metadata?.nieuw_wachtwoord === true,
         })),
       });
     }

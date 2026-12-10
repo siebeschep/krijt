@@ -91,7 +91,7 @@ export function Login() {
             {fout && <p id="login-fout" className="rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood" role="alert">{fout}</p>}
             <Knop type="submit" className="w-full" bezig={bezig === 'form'}>Aanmelden <ArrowRight className="size-4" /></Knop>
           </form>
-          <p className="mt-3 text-center text-xs text-muted">Wachtwoord vergeten? Vraag het secretariaat om een nieuw.</p>
+          <p className="mt-3 text-center text-xs text-muted">Wachtwoord vergeten? Vraag de directie of het secretariaat om een nieuw startwachtwoord.</p>
 
           {DEMO && (
             <section className="mt-10" aria-labelledby="demo-titel">

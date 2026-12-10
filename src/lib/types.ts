@@ -82,6 +82,11 @@ export interface Materiaal {
   inhoud: string | null
   auteur_id: string | null
   created_at: string
+  map_id: string | null
+  les_datum: string | null
+  les_uur: number | null
+  grootte: number | null
+  mime: string | null
 }
 export interface Prikbordpost {
   id: string
@@ -99,4 +104,12 @@ export interface Studiesessie {
   datum: string
   minuten: number
   klaar: boolean
+}
+
+export interface Map {
+  id: string
+  lesgroep_id: string
+  ouder_id: string | null
+  naam: string
+  created_at: string
 }

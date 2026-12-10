@@ -5,8 +5,7 @@ import { check, supabase } from './supabase'
 import { zetLesuren } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Roosterwijziging, Studiesessie, Vak,
-} from './types'
+  Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
 
 /* ───────── Sessie ───────── */
 const SessieCtx = createContext<Session | null | undefined>(undefined)
@@ -283,7 +282,15 @@ export function useMaterialen(lesgroepId?: string) {
     queryKey: ['materialen', lesgroepId],
     enabled: !!lesgroepId,
     queryFn: async () =>
-      check(await supabase.from('materialen').select('*').eq('lesgroep_id', lesgroepId!).order('map').order('created_at', { ascending: false })) as Materiaal[],
+      check(await supabase.from('materialen').select('*').eq('lesgroep_id', lesgroepId!).order('titel')) as Materiaal[],
+  })
+}
+
+export function useMappen(lesgroepId?: string) {
+  return useQuery({
+    queryKey: ['mappen', lesgroepId],
+    enabled: !!lesgroepId,
+    queryFn: async () => check(await supabase.from('mappen').select('*').eq('lesgroep_id', lesgroepId!).order('naam')) as MapT[],
   })
 }
 
