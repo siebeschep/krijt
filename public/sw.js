@@ -1,5 +1,6 @@
-/* Krijt – service worker voor pushmeldingen (geen caching: de app blijft altijd up-to-date) */
+/* Krijt – service worker voor pushmeldingen (geen caching van de app: die blijft altijd up-to-date) */
 const BASIS = self.registration.scope
+const DOEL = BASIS + '__doel'
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
@@ -17,19 +18,21 @@ self.addEventListener('push', (e) => {
   }))
 })
 
+// Tik op een melding → open Krijt op die plaats
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
   const pad = (e.notification.data && e.notification.data.url) || '/'
   const doel = new URL(pad.replace(/^\//, ''), BASIS)
-  doel.searchParams.set('open', '1') // de app opent dan meteen deze pagina (niet Vandaag)
+  doel.searchParams.set('open', '1')
   e.waitUntil((async () => {
+    // Doel klaarleggen: de app kijkt hier bij het openen of terugkomen (werkt ook als iOS de app opnieuw start)
+    try { const c = await caches.open('krijt-melding'); await c.put(DOEL, new Response(JSON.stringify({ pad, t: Date.now() }), { headers: { 'Content-Type': 'application/json' } })) } catch { /* */ }
     const vensters = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    for (const v of vensters) {
-      if (v.url.startsWith(BASIS)) {
-        await v.focus()
-        try { await v.navigate(doel.href) } catch { /* oudere browsers */ }
-        return
-      }
+    const venster = vensters.find((v) => v.url.startsWith(BASIS))
+    if (venster) {
+      venster.postMessage({ krijtNaar: pad })
+      try { await venster.focus() } catch { /* */ }
+      return
     }
     await self.clients.openWindow(doel.href)
   })())

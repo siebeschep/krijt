@@ -109,14 +109,43 @@ export function Layout() {
       else if (soort !== 'reload' && pad() !== '') nav('/', { replace: true })
     }
     let weg = 0
-    const terug = () => { if (weg && Date.now() - weg > 10 * 60_000 && pad() !== '' && !document.querySelector('[role=dialog]')) nav('/', { replace: true }); weg = 0 }
+    let viaMelding = 0
+    // Tik op een melding: naar die plaats in de app (de service worker legt het doel klaar en stuurt een bericht)
+    const naarMelding = (doel?: string) => {
+      if (!doel || !doel.startsWith('/')) return
+      viaMelding = Date.now()
+      weg = 0
+      nav(doel)
+    }
+    const volgMelding = async () => {
+      try {
+        if (!('caches' in window)) return
+        const c = await caches.open('krijt-melding')
+        const r = await c.match(`${import.meta.env.BASE_URL}__doel`)
+        if (!r) return
+        await c.delete(`${import.meta.env.BASE_URL}__doel`)
+        const { pad: doel, t } = (await r.json()) as { pad: string; t: number }
+        if (Date.now() - t < 120_000) naarMelding(doel)
+      } catch { /* geen cache */ }
+    }
+    const bericht = (e: MessageEvent) => { if (e.data && typeof e.data.krijtNaar === 'string') { naarMelding(e.data.krijtNaar); caches?.open('krijt-melding').then((c) => c.delete(`${import.meta.env.BASE_URL}__doel`)).catch(() => {}) } }
+    const terug = () => {
+      if (weg && Date.now() - weg > 10 * 60_000 && Date.now() - viaMelding > 15_000 && pad() !== '' && !document.querySelector('[role=dialog]')) nav('/', { replace: true })
+      weg = 0
+      volgMelding()
+    }
     const zicht = () => { if (document.visibilityState === 'hidden') weg = Date.now(); else terug() }
     const toon = (e: PageTransitionEvent) => { if (e.persisted) terug() }
     const verberg = () => { weg = Date.now() }
+    volgMelding()
     document.addEventListener('visibilitychange', zicht)
     window.addEventListener('pageshow', toon)
     window.addEventListener('pagehide', verberg)
-    return () => { document.removeEventListener('visibilitychange', zicht); window.removeEventListener('pageshow', toon); window.removeEventListener('pagehide', verberg) }
+    navigator.serviceWorker?.addEventListener('message', bericht)
+    return () => {
+      document.removeEventListener('visibilitychange', zicht); window.removeEventListener('pageshow', toon); window.removeEventListener('pagehide', verberg)
+      navigator.serviceWorker?.removeEventListener('message', bericht)
+    }
   }, [nav])
 
   useEffect(() => {
