@@ -43,10 +43,16 @@ export function SoortIcoon({ m }: { m: Materiaal }) {
 const grootte = (b: number | null) => (b == null ? '' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} kB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`)
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-/** Opent een bestand (in een nieuw tabblad), een link of een notitie. */
+/** Opent een bestand (in een nieuw tabblad), een link of een notitie. Wie het vak geeft, kan een notitie ook bewerken of verwijderen. */
 export function useOpenMateriaal() {
+  const { basis, rol, ik } = useMij()
+  const qc = useQueryClient()
   const meld = useMeld()
   const [notitie, setNotitie] = useState<Materiaal | null>(null)
+  const [bewerk, setBewerk] = useState<{ titel: string; inhoud: string } | null>(null)
+  const [wisVraag, setWisVraag] = useState(false)
+  const [bezig, setBezig] = useState(false)
+  const mag = (m: Materiaal) => rol === 'admin' || basis.geeftLes(m.lesgroep_id, ik.id)
   const open = async (m: Materiaal) => {
     if (m.type === 'notitie') return setNotitie(m)
     if (m.type === 'link' && m.url) return window.open(m.url, '_blank', 'noopener')
@@ -60,9 +66,42 @@ export function useOpenMateriaal() {
       else window.location.href = data.signedUrl
     }
   }
+  const sluit = () => { setNotitie(null); setBewerk(null); setWisVraag(false) }
+  const bewaar = async () => {
+    if (!notitie || !bewerk) return
+    if (!bewerk.titel.trim()) return meld('Geef de notitie een titel.', true)
+    if (!bewerk.inhoud.trim()) return meld('Schrijf iets in de notitie.', true)
+    setBezig(true)
+    try {
+      check(await supabase.from('materialen').update({ titel: bewerk.titel.trim(), inhoud: bewerk.inhoud }).eq('id', notitie.id))
+      await qc.invalidateQueries({ queryKey: ['vakmateriaal'] })
+      setNotitie({ ...notitie, titel: bewerk.titel.trim(), inhoud: bewerk.inhoud })
+      setBewerk(null)
+      meld('Notitie bewaard')
+    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+  const wis = async () => {
+    if (!notitie) return
+    setBezig(true)
+    try {
+      await wisMateriaal([notitie])
+      await qc.invalidateQueries({ queryKey: ['vakmateriaal'] })
+      meld(`“${notitie.titel}” verwijderd`)
+      sluit()
+    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+  const voet = !notitie || !mag(notitie) ? undefined
+    : bewerk ? <><Knop variant="rand" onClick={() => setBewerk(null)}>Annuleren</Knop><Knop onClick={bewaar} bezig={bezig}>Opslaan</Knop></>
+      : wisVraag ? <><span className="mr-auto self-center text-sm font-medium">Notitie verwijderen?</span><Knop variant="rand" onClick={() => setWisVraag(false)}>Nee</Knop><Knop variant="gevaar" onClick={wis} bezig={bezig}>Verwijderen</Knop></>
+        : <><Knop variant="rand" className="mr-auto" onClick={() => setWisVraag(true)}><Trash2 className="size-4" />Verwijderen</Knop><Knop onClick={() => setBewerk({ titel: notitie.titel, inhoud: notitie.inhoud ?? '' })}><Pencil className="size-4" />Bewerken</Knop></>
   const venster = (
-    <Venster open={!!notitie} sluit={() => setNotitie(null)} titel={notitie?.titel ?? ''} breed>
-      <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: markdown(notitie?.inhoud ?? '') }} />
+    <Venster open={!!notitie} sluit={sluit} titel={bewerk ? 'Notitie bewerken' : notitie?.titel ?? ''} breed rustig={!bewerk} voet={voet}>
+      {bewerk ? (
+        <div className="space-y-3">
+          <Veld label="Titel"><Invoer value={bewerk.titel} maxLength={200} onChange={(e) => setBewerk({ ...bewerk, titel: e.target.value })} /></Veld>
+          <Veld label="Inhoud" hint="Gebruik ## voor een titel, - voor een lijst en **vet**."><Tekstvak value={bewerk.inhoud} onChange={(e) => setBewerk({ ...bewerk, inhoud: e.target.value })} className="min-h-56" /></Veld>
+        </div>
+      ) : <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: markdown(notitie?.inhoud ?? '') }} />}
     </Venster>
   )
   return { open, venster }

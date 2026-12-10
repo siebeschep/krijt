@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
-import { lkNaam, useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
+import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
@@ -19,6 +19,7 @@ function schooldag() {
 function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; dag: string; items: AgendaItem[]; toonKlas?: boolean }) {
   const { basis, ik, rol } = useMij()
   const wijz = useWijzigingen(dag, dag)
+  const onderwerpen = useLesonderwerpen(dag, dag)
   const nu = dag === vandaag() ? huidigLesuur() : null
   const wd = ISO_WEEKDAG(dag)
   const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
@@ -33,10 +34,12 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
         const actief = nu === l.lesuur && l.status !== 'vervalt'
         const uitleg = wijzigingTekst(l, pNaam)
         const labels = l.status !== 'vervalt' ? extra.slice(0, 2) : []
+        const onderwerp = onderwerpen.data?.get(onderwerpSleutel(l.lesgroep_id, dag, l.lesuur))
+        const zonder = rol === 'leerkracht' && onderwerpen.isSuccess && l.status !== 'vervalt' && !onderwerp
         return (
           <Fragment key={l.sleutel}>
           {idx > 0 && pauzesTussen(lessen[idx - 1].lesuur, l.lesuur).map((p) => <li key={p.begin}><PauzeBalk {...p} className="rounded-xl bg-transparent" /></li>)}
-          <li className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : 'bg-surface-2/40')}>
+          <li className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : zonder ? 'bg-transparent' : 'bg-surface-2/40', zonder && 'border-[1.5px] border-dashed border-line')}>
             {actief && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-krijt" />}
             <div className="w-12 shrink-0 text-right num">
               <div className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</div>
@@ -45,6 +48,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
             <VakBlok vak={vak} />
             <div className="min-w-0 flex-1">
               <p className={cn('truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
+              {onderwerp ? <p className="text-sm break-words">{onderwerp}</p> : zonder && <p className="text-xs italic text-muted">Nog geen lesonderwerp</p>}
               <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
               {(l.status !== 'normaal' || labels.length > 0) && (
                 <div className="mt-1 flex flex-wrap gap-1">

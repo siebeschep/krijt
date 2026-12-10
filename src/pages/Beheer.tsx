@@ -8,6 +8,7 @@ import { cn, LESUREN, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } 
 import { RoosterBeheer } from './RoosterBeheer'
 import { LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
+import { OnderwerpOverzicht } from '../components/OnderwerpOverzicht'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 async function gebruikersApi(body: Record<string, unknown>) {
@@ -25,16 +26,19 @@ const wachtwoordVoorstel = () => {
   return `${w[Math.floor(Math.random() * w.length)]}-${w[Math.floor(Math.random() * w.length)]}-${Math.floor(100 + Math.random() * 900)}`
 }
 
+type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'onderwerpen' | 'prikbord'
+
 export function Beheer() {
-  const [tab, setTab] = useState<'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'prikbord'>(() => (location.hash === '#rooster' ? 'rooster' : 'mensen'))
+  const [tab, setTab] = useState<Tab>(() => (location.hash === '#rooster' ? 'rooster' : location.hash === '#onderwerpen' ? 'onderwerpen' : 'mensen'))
   return (
     <>
-      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken en het prikbord van de school." />
-      <div className="mb-4"><Segment<'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'prikbord'> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
+      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, lesonderwerpen en het prikbord van de school." />
+      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
       {tab === 'mensen' && <Gebruikers />}
       {tab === 'leerkrachten' && <Leerkrachten />}
       {tab === 'rooster' && <RoosterBeheer />}
       {tab === 'klassen' && <Klassen />}
+      {tab === 'onderwerpen' && <OnderwerpOverzicht />}
       {tab === 'prikbord' && <PrikbordBeheer />}
     </>
   )

@@ -5,7 +5,7 @@ import { check, supabase } from './supabase'
 import { zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
+  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
 
 /* ───────── Sessie ───────── */
 const SessieCtx = createContext<Session | null | undefined>(undefined)
@@ -192,6 +192,32 @@ export function useWijzigingen(van: string, tot: string) {
     queryKey: ['wijzigingen', van, tot],
     queryFn: async () => check(await supabase.from('roosterwijzigingen').select('*').gte('datum', van).lte('datum', tot).order('datum').order('lesuur')) as Roosterwijziging[],
   })
+}
+
+/* ───────── Lesonderwerpen ───────── */
+export const onderwerpSleutel = (lg: string, datum: string, uur: number) => `${lg}|${datum}|${uur}`
+export function useLesonderwerpen(van: string, tot: string) {
+  return useQuery({
+    queryKey: ['lesonderwerpen', van, tot],
+    queryFn: async () => {
+      // In stukken van 1000 rijen (zo blijft een overzicht over meerdere weken volledig)
+      const alle: Lesonderwerp[] = []
+      for (let i = 0; ; i += 1000) {
+        const rijen = check(await supabase.from('lesonderwerpen').select('id,lesgroep_id,datum,lesuur,onderwerp').gte('datum', van).lte('datum', tot).order('id').range(i, i + 999)) as Lesonderwerp[]
+        alle.push(...rijen)
+        if (rijen.length < 1000) break
+      }
+      return new Map(alle.map((o) => [onderwerpSleutel(o.lesgroep_id, o.datum, o.lesuur), o.onderwerp]))
+    },
+  })
+}
+/** Bewaart (of wist, bij lege tekst) het onderwerp van één of meer lessen. */
+export async function bewaarOnderwerp(lessen: { lesgroep_id: string; datum: string; lesuur: number }[], tekst: string) {
+  const t = tekst.trim()
+  for (const l of lessen) {
+    if (t) check(await supabase.from('lesonderwerpen').upsert({ ...l, onderwerp: t, updated_at: new Date().toISOString() }, { onConflict: 'lesgroep_id,datum,lesuur' }))
+    else check(await supabase.from('lesonderwerpen').delete().eq('lesgroep_id', l.lesgroep_id).eq('datum', l.datum).eq('lesuur', l.lesuur))
+  }
 }
 
 /* ───────── Agenda ───────── */

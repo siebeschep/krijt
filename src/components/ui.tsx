@@ -186,7 +186,8 @@ export const Keuze = ({ className, children, ...p }: SelectHTMLAttributes<HTMLSe
 export const Tekstvak = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cn(veldStijl, 'min-h-28 py-2.5 leading-relaxed', className)} />
 
 /* ───────── Venster (desktop: midden, gsm: onderblad) ───────── */
-export function Venster({ open, sluit, titel, children, voet, breed }: { open: boolean; sluit: () => void; titel: string; children: ReactNode; voet?: ReactNode; breed?: boolean }) {
+/** `rustig`: zet de focus niet in het eerste invulveld (dan springt op een gsm het toetsenbord niet open). */
+export function Venster({ open, sluit, titel, children, voet, breed, rustig }: { open: boolean; sluit: () => void; titel: string; children: ReactNode; voet?: ReactNode; breed?: boolean; rustig?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   // sluit kan elke render een nieuwe functie zijn; via een ref springt de focus niet terug bij elke toetsaanslag
   const sluitRef = useRef(sluit)
@@ -194,6 +195,9 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
   useEffect(() => {
     if (!open) return
     const k = (e: KeyboardEvent) => {
+      // Enkel het bovenste venster reageert (bv. een notitie boven het lesvenster)
+      const vensters = document.querySelectorAll('[role=dialog]')
+      if (vensters[vensters.length - 1] !== ref.current?.parentElement) return
       if (e.key === 'Escape') { e.stopPropagation(); sluitRef.current() }
       if (e.key === 'Tab' && ref.current) {
         const f = [...ref.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null)
@@ -205,7 +209,7 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
     }
     window.addEventListener('keydown', k)
     const vorig = document.activeElement as HTMLElement | null
-    setTimeout(() => (ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('[data-sluit]'))?.focus(), 30)
+    setTimeout(() => ((rustig ? null : ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button[data-autofocus]')) ?? ref.current?.querySelector<HTMLElement>('[data-sluit]'))?.focus(), 30)
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; vorig?.focus?.() }
   }, [open])

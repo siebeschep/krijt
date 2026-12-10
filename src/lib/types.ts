@@ -33,6 +33,15 @@ export interface Roosterwijziging {
   koppel?: string | null
 }
 
+/** Waarover een les gaat, door de leerkracht ingevuld. */
+export interface Lesonderwerp {
+  id: string
+  lesgroep_id: string
+  datum: string
+  lesuur: number
+  onderwerp: string
+}
+
 export interface AgendaItem {
   id: string
   lesgroep_id: string

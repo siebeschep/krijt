@@ -1,15 +1,17 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { CalendarClock, CalendarPlus, ChevronRight, Clock, DoorOpen, Folder, Plus, UsersRound } from 'lucide-react'
-import { lkNaam, useMappen, useMaterialen, useMij } from '../lib/data'
+import { lkNaam, onderwerpSleutel, useLesonderwerpen, useMappen, useMaterialen, useMij } from '../lib/data'
 import { namenVan, type Les } from '../lib/rooster'
-import type { AgendaItem } from '../lib/types'
+import type { AgendaItem, Materiaal } from '../lib/types'
 import { cn, LESUREN } from '../lib/utils'
 import { fmt } from '../lib/utils'
 import { ItemRij } from './Items'
-import { MateriaalRij, NieuwMateriaal, useOpenMateriaal } from './Materiaal'
+import { MateriaalRij, NieuwMateriaal, useOpenMateriaal, wisMateriaal } from './Materiaal'
+import { LesonderwerpInvoer } from './Lesonderwerp'
 import { LesStatus, wijzigingTekst } from './Rooster'
-import { Knop, VakBlok, Venster } from './ui'
+import { Knop, VakBlok, Venster, useMeld } from './ui'
 
 /** Alles over één les op één dag: wie, waar, wanneer, wijzigingen, taken en materiaal. */
 export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem, wijzig }: {
@@ -22,7 +24,18 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
   const mappen = useMappen(lgId)
   const { open, venster } = useOpenMateriaal()
   const [toevoegen, setToevoegen] = useState(false)
+  const [wisM, setWisM] = useState<Materiaal | null>(null)
+  const onderwerpen = useLesonderwerpen(datum, datum)
+  const qc = useQueryClient()
+  const meld = useMeld()
   if (!les) return <>{venster}</>
+  const onderwerp = onderwerpen.data?.get(onderwerpSleutel(les.lesgroep_id, datum, les.lesuur))
+  const wis = async () => {
+    const m = wisM
+    setWisM(null)
+    if (!m) return
+    try { await wisMateriaal([m]); await qc.invalidateQueries({ queryKey: ['vakmateriaal'] }); meld(`“${m.titel}” verwijderd`) } catch (e) { meld((e as Error).message, true) }
+  }
 
   const lg = basis.lesgroep.get(les.lesgroep_id)
   const vak = basis.vak.get(lg?.vak_id ?? '')
@@ -44,7 +57,7 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
 
   return (
     <>
-      <Venster open={!!les && !toevoegen} sluit={sluit} titel={vak?.naam ?? 'Les'} breed
+      <Venster open={!!les && !toevoegen && !wisM} sluit={sluit} titel={vak?.naam ?? 'Les'} breed rustig
         voet={mag ? (
           <>
             {wijzig && <Knop variant="rand" className="mr-auto" onClick={wijzig}><CalendarClock className="size-4" /><span className="hidden sm:inline">Roosterwijziging</span><span className="sm:hidden">Wijzig</span></Knop>}
@@ -58,9 +71,12 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
             <div className="min-w-0 flex-1">
               <p className={cn('font-semibold first-letter:uppercase', les.status === 'vervalt' && 'line-through opacity-70')}>{fmt(datum, 'EEEE d MMMM')}</p>
               <p className="text-sm text-muted">{les.lesuur}e lesuur{klas && rol !== 'leerling' && rol !== 'ouder' ? ` · ${klas.naam}` : ''}</p>
+              {!mag && onderwerp && <p className="mt-1 font-medium break-words"><span className="sr-only">Lesonderwerp: </span>{onderwerp}</p>}
               {les.status !== 'normaal' && <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><LesStatus les={les} />{uitleg && <span className="text-sm">{uitleg}</span>}</div>}
             </div>
           </div>
+
+          {mag && les.status !== 'vervalt' && <LesonderwerpInvoer key={`${les.lesgroep_id}${datum}${les.lesuur}`} les={les} datum={datum} />}
 
           <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             <div className="flex items-center gap-2.5 rounded-xl bg-surface-2/70 px-3 py-2.5"><Clock className="size-4 shrink-0 text-muted" aria-hidden /><div><dt className="text-xs text-muted">Uur</dt><dd className="font-medium num">{begin}–{einde}</dd></div></div>
@@ -73,7 +89,7 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
             : <p className="text-sm text-muted">Niets voor deze les.</p>)}
 
           {blok('Info en materiaal bij deze les', bijLes.length
-            ? <ul className="-mx-2">{bijLes.map((m) => <MateriaalRij key={m.id} m={m} open={open} />)}</ul>
+            ? <ul className="-mx-2">{bijLes.map((m) => <MateriaalRij key={m.id} m={m} open={open} wis={mag ? setWisM : undefined} />)}</ul>
             : <p className="text-sm text-muted">{mag ? 'Nog niets. Voeg info, een link of bestanden toe met “Materiaal”.' : 'Je leerkracht heeft niets extra toegevoegd.'}</p>)}
 
           {blok(`Cursusmateriaal ${vak?.naam ?? ''}`, (
@@ -98,6 +114,10 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
         </div>
       </Venster>
       {venster}
+      <Venster open={!!wisM} sluit={() => setWisM(null)} titel="Verwijderen?"
+        voet={<><Knop variant="rand" onClick={() => setWisM(null)}>Annuleren</Knop><Knop variant="gevaar" onClick={wis}>Verwijderen</Knop></>}>
+        <p>“{wisM?.titel}” wordt verwijderd bij deze les.</p>
+      </Venster>
       <NieuwMateriaal open={toevoegen} sluit={() => setToevoegen(false)} lesgroepId={les.lesgroep_id} les={{ datum, uur: les.lesuur }} start="notitie"
         waar={`${vak?.naam} · ${fmt(datum, 'EEEE d MMMM')}, ${les.lesuur}e uur`} />
     </>
