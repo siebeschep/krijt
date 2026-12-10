@@ -42,8 +42,30 @@ export function Agenda() {
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   const activiteitenOp = useActiviteitenOp(rol === 'admin' ? klasId : undefined)
   const examenOp = useExamenDagen(basis, { rol, lesgroepIds: rol === 'leerkracht' ? basis.lesgroepen.filter((l) => basis.geeftLes(l.id, ik.id)).map((l) => l.id) : lesgroepIds, mijnLk: basis.mijnLk(ik.id)?.id, klasId: rol === 'admin' ? klasId : undefined })
-  const ExamenPillen = ({ d, groot }: { d: string; groot?: boolean }) => {
+  // Examens en toezichten in het rooster zelf: in elk lesuur dat ze (deels) overlappen
+  const minuten = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+  const overlaptUur = (x: { begin_tijd: string; eind_tijd: string }, u: number) => !!LESUREN[u] && minuten(x.begin_tijd) < minuten(LESUREN[u][1]) && minuten(x.eind_tijd) > minuten(LESUREN[u][0])
+  const eersteUur = (x: { begin_tijd: string; eind_tijd: string }) => uren.find((u) => overlaptUur(x, u))
+  const examenTegel = (d: string, u: number) => {
     const { examens, toezichten } = examenOp(d)
+    const lijst = [...examens.map((e) => ({ id: e.id, x: e, titel: `Examen ${basis.vakVan(e.lesgroep_id)?.naam ?? ''}`, klas: rol === 'leerkracht' ? basis.klas.get(basis.lesgroep.get(e.lesgroep_id)?.klas_id ?? '')?.naam : undefined, kleur: basis.vakVan(e.lesgroep_id)?.kleur ?? 'var(--ink)' })),
+      ...toezichten.map((t) => ({ id: t.id, x: t, titel: 'Toezicht', klas: undefined, kleur: 'var(--ink)' }))].filter((e) => overlaptUur(e.x, u))
+    return lijst.map(({ id, x, titel, klas, kleur }) => {
+      const eerste = eersteUur(x) === u
+      return (
+        <Link key={id} to="/examens" className="mb-1 block rounded-xl border-2 px-2 py-1.5 last:mb-0 hover:shadow-sm" style={{ borderColor: kleur, background: `color-mix(in srgb, ${kleur} ${eerste ? 16 : 8}%, var(--surface))` }}
+          aria-label={`${titel}${klas ? ` ${klas}` : ''}, ${uurTekst(x)}${x.lokaal ? `, lokaal ${x.lokaal}` : ''}`}>
+          <p className="truncate text-[13px] leading-tight font-semibold" style={{ color: kleur }}>{eerste ? titel : `${titel} (vervolg)`}{klas ? <span className="font-normal text-muted"> · {klas}</span> : null}</p>
+          {eerste && <p className="truncate text-xs text-muted num">{uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}</p>}
+        </Link>
+      )
+    })
+  }
+  const ExamenPillen = ({ d, groot, enkelBuiten }: { d: string; groot?: boolean; enkelBuiten?: boolean }) => {
+    const alles = examenOp(d)
+    // Op de computer staan ze in het rooster; hier enkel wat buiten de lesuren valt
+    const examens = enkelBuiten ? alles.examens.filter((e) => !eersteUur(e)) : alles.examens
+    const toezichten = enkelBuiten ? alles.toezichten.filter((t) => !eersteUur(t)) : alles.toezichten
     if (!examens.length && !toezichten.length) return null
     return (
       <Link to="/examens" className={cn('mt-1 block space-y-1 rounded-md bg-ink/90 px-1.5 py-1 text-xs text-surface hover:bg-ink', groot && 'rounded-xl px-3 py-2 text-sm')}>
@@ -227,7 +249,7 @@ export function Agenda() {
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
                 {basis.vakantieOp(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{basis.vakantieOp(d)}</p>}
                 {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
-                <ExamenPillen d={d} />
+                <ExamenPillen d={d} enkelBuiten />
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
               </div>
             )
@@ -242,10 +264,12 @@ export function Agenda() {
             </div>
             {dagen.map((d) => {
               const ll = lesOp(d, u)
+              const ex = examenTegel(d, u)
               return (
-                <div key={d} onClick={() => !ll.length && beheert && klikLes(d, undefined, u)}
+                <div key={d} onClick={() => !ll.length && !ex.length && beheert && klikLes(d, undefined, u)}
                   className={cn('relative min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
+                  {ex}
                   {ll.map((l) => (
                     <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l, d)}
                       aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${fmt(d, 'EEEE')} ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}
@@ -286,7 +310,7 @@ export function Agenda() {
             <div className="space-y-2">
               <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
               {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
-              <ExamenPillen d={d} groot />
+              <ExamenPillen d={d} groot enkelBuiten />
               {los.map((i) => (
                 <button key={i.id} onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
                   <VakBlok vak={basis.vakVan(i.lesgroep_id)} />
@@ -295,7 +319,13 @@ export function Agenda() {
                 </button>
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                {!dagLessen.length && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
+                {uren.filter((u) => examenTegel(d, u).length).map((u) => (
+                  <div key={`ex${u}`} className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
+                    <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{LESUREN[u]?.[0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
+                    <div className="min-w-0 flex-1">{examenTegel(d, u)}</div>
+                  </div>
+                ))}
+                {!dagLessen.length && !uren.some((u) => examenTegel(d, u).length) && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
                   {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} nu={d === vandaag() && nu && 'pauzeNa' in nu && p.begin <= nu.tijd && nu.tijd < p.einde ? nu.tijd : undefined} className="border-b border-line" />)}
