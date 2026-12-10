@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { check, supabase } from './supabase'
-import { zetLesuren } from './utils'
+import { zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
   Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
@@ -31,6 +31,7 @@ export interface Basis {
   lesgroepen: Lesgroep[]
   rooster: RoosterSlot[]
   lesuren: Lesuur[]
+  pauzes: { na_lesuur: number; naam: string }[]
   profielen: Profiel[]
   klas: Map<string, Klas>
   vak: Map<string, Vak>
@@ -61,7 +62,7 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u, lk, lglk, rlk] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk, pz] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
@@ -71,6 +72,7 @@ export function useBasis(enabled = true) {
         supabase.from('leerkrachten').select('id,voornaam,achternaam,profiel_id').order('achternaam').order('voornaam'),
         supabase.from('lesgroep_leerkrachten').select('lesgroep_id,leerkracht_id'),
         supabase.from('rooster_leerkrachten').select('rooster_id,leerkracht_id'),
+        supabase.from('pauzes').select('na_lesuur,naam').order('na_lesuur'),
       ])
       const leerkrachten = (lk.error ? [] : lk.data) as Leerkracht[]
       const leerkracht = new Map(leerkrachten.map((x) => [x.id, x]))
@@ -81,6 +83,8 @@ export function useBasis(enabled = true) {
       const naarLk = (ids: string[] = []) => ids.map((i) => leerkracht.get(i)).filter(Boolean).sort((a, b) => lkNaam(a).localeCompare(lkNaam(b))) as Leerkracht[]
       const lesuren = ((u.error ? [] : u.data) as Lesuur[]).map((x) => ({ ...x, begin: x.begin.slice(0, 5), einde: x.einde.slice(0, 5) }))
       zetLesuren(lesuren)
+      const pauzes = (pz.error ? null : pz.data) as { na_lesuur: number; naam: string }[] | null
+      zetPauzes(pauzes)
       const klassen = check(k) as Klas[]
       const vakken = check(v) as Vak[]
       const lesgroepen = check(l) as Lesgroep[]
@@ -89,7 +93,7 @@ export function useBasis(enabled = true) {
       const vak = new Map(vakken.map((x) => [x.id, x]))
       const lesgroep = new Map(lesgroepen.map((x) => [x.id, x]))
       return {
-        klassen, vakken, lesgroepen, rooster, lesuren, profielen, vak, lesgroep,
+        klassen, vakken, lesgroepen, rooster, lesuren, pauzes: pauzes ?? [], profielen, vak, lesgroep,
         klas: new Map(klassen.map((x) => [x.id, x])),
         profiel: new Map(profielen.map((x) => [x.id, x])),
         vakVan: (id) => vak.get(lesgroep.get(id)?.vak_id ?? ''),

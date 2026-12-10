@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
 import { CalendarPlus, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react'
 import { lkNaam, useItems, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
-import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeVoor, TYPE_META, UREN, vandaag } from '../lib/utils'
+import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, LESUREN, naam, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
-import { LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { LesStatus, PauzeBalk, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
 import { LesDetail } from '../components/LesDetail'
 
@@ -169,7 +169,8 @@ export function Agenda() {
           })}
         </div>
         {uren.map((u) => (
-          <div key={u} className={cn('grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
+          <Fragment key={u}>
+          <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0">
             <div className="px-2 py-2 text-right num">
               <p className="text-[13px] font-semibold">{LESUREN[u][0]}</p>
               <p className="text-[11px] text-muted">{u}e</p>
@@ -190,6 +191,8 @@ export function Agenda() {
               )
             })}
           </div>
+          {u !== uren[uren.length - 1] && pauzeNa(u) && <PauzeBalk {...pauzeNa(u)!} className="border-b border-line pl-4" />}
+          </Fragment>
         ))}
       </div>
 
@@ -225,8 +228,10 @@ export function Agenda() {
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
                 {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen gepland op deze dag.</p>}
-                {dagLessen.map((l) => (
-                  <div key={l.sleutel} {...knop(() => klikLes(d, l))} className="flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0"
+                {dagLessen.map((l, idx) => (
+                  <Fragment key={l.sleutel}>
+                  {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} className="border-b border-line" />)}
+                  <div {...knop(() => klikLes(d, l))} className="flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0"
                     aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${l.lesuur}e uur – meer info`}>
                     <div className="w-11 shrink-0 self-center text-right num">
                       <p className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</p>
@@ -237,6 +242,7 @@ export function Agenda() {
                       <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                     </div>
                   </div>
+                  </Fragment>
                 ))}
               </div>
             </div>

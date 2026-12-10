@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
-import { cn, dagLabel, DAGEN, ISO_WEEKDAG, LESUREN, naam, pauzeVoor, plusDagen, UREN, vandaag } from '../lib/utils'
-import { LeerkrachtKiezer, LesStatus, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
+import { cn, dagLabel, DAGEN, ISO_WEEKDAG, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
+import { LeerkrachtKiezer, LesStatus, PauzeBalk, WijzigingVenster, wijzigingTekst } from '../components/Rooster'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 type Deel = 'week' | 'dag' | 'uren'
@@ -19,7 +19,7 @@ export function RoosterBeheer() {
   return (
     <>
       <div className="mb-4 space-y-2 md:flex md:flex-wrap md:items-center md:gap-2 md:space-y-0">
-        <Segment<Deel> scroll label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
+        <Segment<Deel> scroll label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren en pauzes' }]} />
         {deel !== 'uren' && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Klas">
             {basis.klassen.map((k) => (
@@ -133,8 +133,10 @@ function Weekrooster({ klasId }: { klasId: string }) {
           {uren.map((u) => {
             const s = op(mDag, u)[0]
             const vak = s ? basis.vakVan(s.lesgroep_id) : undefined
+            const pz = u !== uren[uren.length - 1] ? pauzeNa(u) : null
             return (
-              <li key={u} className={cn('border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
+              <Fragment key={u}>
+              <li className="border-b border-line last:border-0">
                 <button type="button" onClick={() => open(mDag, u)} aria-label={`${DAGEN[mDag]} ${u}e lesuur bewerken`} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2/60">
                   <span className="w-11 shrink-0 text-right num"><span className="block text-[13px] font-semibold">{LESUREN[u][0]}</span><span className="block text-[11px] text-muted">{u}e</span></span>
                   {s ? (
@@ -149,6 +151,8 @@ function Weekrooster({ klasId }: { klasId: string }) {
                   {s ? <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden /> : <Plus className="size-4 shrink-0 text-muted" aria-hidden />}
                 </button>
               </li>
+              {pz && <li className="border-b border-line"><PauzeBalk {...pz} /></li>}
+              </Fragment>
             )
           })}
         </ul>
@@ -160,7 +164,8 @@ function Weekrooster({ klasId }: { klasId: string }) {
             {[1, 2, 3, 4, 5].map((wd) => <div key={wd} className="border-l border-line px-2.5 py-2 text-sm font-semibold capitalize">{DAGEN[wd]}</div>)}
           </div>
           {uren.map((u) => (
-            <div key={u} className={cn('grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
+            <Fragment key={u}>
+            <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0">
               <div className="sticky left-0 z-10 bg-surface px-2 py-2 text-right num"><p className="text-[13px] font-semibold">{LESUREN[u][0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
               {[1, 2, 3, 4, 5].map((wd) => {
                 const s = op(wd, u)[0]
@@ -178,6 +183,8 @@ function Weekrooster({ klasId }: { klasId: string }) {
                 )
               })}
             </div>
+            {u !== uren[uren.length - 1] && pauzeNa(u) && <PauzeBalk {...pauzeNa(u)!} className="sticky left-0 border-b border-line" />}
+            </Fragment>
           ))}
         </div>
       </div>
@@ -319,66 +326,125 @@ function Lesuren() {
   const { basis } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
-  const [rijen, setRijen] = useState(basis.lesuren.length ? basis.lesuren : UREN().map((u) => ({ nummer: u, begin: LESUREN[u][0], einde: LESUREN[u][1] })))
+  const start = () => (basis.lesuren.length ? basis.lesuren : UREN().map((u) => ({ nummer: u, begin: LESUREN[u][0], einde: LESUREN[u][1] })))
+  const startPauzes = () => Object.fromEntries(UREN().map((u) => [u, pauzeNa(u)?.naam]).filter(([, n]) => n)) as Record<number, string>
+  const [rijen, setRijen] = useState(start)
+  const [pauzes, setPauzes] = useState<Record<number, string>>(startPauzes)
   const [bezig, setBezig] = useState(false)
-  useEffect(() => { if (basis.lesuren.length) setRijen(basis.lesuren) }, [basis.lesuren])
+  useEffect(() => { setRijen(start()); setPauzes(startPauzes()) }, [basis.lesuren, basis.pauzes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-  const tijd = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const tijd = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(((m % 60) + 60) % 60).padStart(2, '0')}`
+  const gat = (i: number) => (i < rijen.length - 1 ? min(rijen[i + 1].begin) - min(rijen[i].einde) : 0)
   const fouten = rijen.flatMap((r, i) => {
     const f: string[] = []
     if (!r.begin || !r.einde || min(r.einde) <= min(r.begin)) f.push(`${r.nummer}e lesuur: het einde moet na het begin liggen.`)
     if (i > 0 && min(r.begin) < min(rijen[i - 1].einde)) f.push(`${r.nummer}e lesuur begint voor het ${rijen[i - 1].nummer}e gedaan is.`)
+    if (min(r.einde) >= 24 * 60) f.push('De lesdag loopt voorbij middernacht.')
     return f
   })
-  const zet = (i: number, k: 'begin' | 'einde', v: string) => setRijen(rijen.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
+  /** Alle lesuren vanaf index `vanaf` (en het einde van `vanEinde`) schuiven `delta` minuten op. */
+  const schuif = (lijst: typeof rijen, vanaf: number, delta: number) =>
+    lijst.map((r, j) => (j >= vanaf ? { ...r, begin: tijd(min(r.begin) + delta), einde: tijd(min(r.einde) + delta) } : r))
+  const zetTijd = (i: number, k: 'begin' | 'einde', v: string) => {
+    if (!/^\d\d:\d\d$/.test(v)) return setRijen(rijen.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
+    const r = rijen[i]
+    const delta = min(v) - min(r[k])
+    if (k === 'begin') {
+      // Het lesuur verschuift in zijn geheel; alles erna schuift mee.
+      setRijen(schuif(rijen, i, delta))
+    } else {
+      // Langer of korter lesuur: de lesuren erna schuiven mee.
+      setRijen(schuif(rijen.map((x, j) => (j === i ? { ...x, einde: v } : x)), i + 1, delta))
+    }
+  }
+  const zetDuur = (i: number, duur: number) => {
+    if (!Number.isFinite(duur) || duur < 0 || duur > 180) return
+    setRijen(schuif(rijen, i + 1, duur - gat(i)))
+  }
+  const pauzeErbij = (i: number) => {
+    const nr = rijen[i].nummer
+    setPauzes({ ...pauzes, [nr]: gat(i) >= 40 ? 'Middagpauze' : 'Speeltijd' })
+    if (gat(i) < 5) setRijen(schuif(rijen, i + 1, 15 - gat(i)))
+  }
+  const pauzeWeg = (i: number) => {
+    const p = { ...pauzes }
+    delete p[rijen[i].nummer]
+    setPauzes(p)
+    setRijen(schuif(rijen, i + 1, -gat(i)))
+  }
   const voegToe = () => {
     const laatste = rijen[rijen.length - 1]
     const b = laatste ? min(laatste.einde) : 8 * 60 + 25
     setRijen([...rijen, { nummer: (laatste?.nummer ?? 0) + 1, begin: tijd(b), einde: tijd(b + 50) }])
   }
   const laatsteInGebruik = rijen.length && basis.rooster.some((s) => s.lesuur === rijen[rijen.length - 1].nummer)
+  const verwijderLaatste = () => {
+    const p = { ...pauzes }
+    if (rijen.length > 1) delete p[rijen[rijen.length - 2].nummer]
+    setPauzes(p)
+    setRijen(rijen.slice(0, -1))
+  }
 
   const bewaar = async () => {
     if (fouten.length) return meld(fouten[0], true)
+    const lege = Object.entries(pauzes).find(([, n]) => !n.trim())
+    if (lege) return meld('Geef elke pauze een naam.', true)
     setBezig(true)
     try {
       check(await supabase.from('lesuren').upsert(rijen.map((r) => ({ nummer: r.nummer, begin: r.begin, einde: r.einde }))))
       const max = rijen[rijen.length - 1]?.nummer ?? 0
       check(await supabase.from('lesuren').delete().gt('nummer', max))
+      check(await supabase.from('pauzes').delete().gte('na_lesuur', 0))
+      const lijst = Object.entries(pauzes).map(([nr, naam]) => ({ na_lesuur: Number(nr), naam: naam.trim() })).filter((p) => p.na_lesuur < max)
+      if (lijst.length) check(await supabase.from('pauzes').insert(lijst))
       await qc.invalidateQueries({ queryKey: ['basis'] })
-      meld('Lesuren opgeslagen')
+      meld('Lesuren en pauzes opgeslagen')
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
 
   return (
-    <Kaart titel="Lesuren van de school" className="max-w-xl">
-      <p className="mb-3 text-sm text-muted">Deze uren gelden voor alle klassen. Een pauze van 20 minuten of meer wordt in de agenda als lijn getoond.</p>
-      <div className="space-y-2">
-        <div className="grid grid-cols-[64px_1fr_1fr_40px] gap-2 text-xs font-medium text-muted"><span>Lesuur</span><span>Begin</span><span>Einde</span><span /></div>
-        {rijen.map((r, i) => (
-          <div key={r.nummer}>
-            {i > 0 && min(r.begin) - min(rijen[i - 1].einde) >= 20 && (
-              <p className="mb-2 text-center text-xs text-muted">pauze van {min(r.begin) - min(rijen[i - 1].einde)} minuten</p>
-            )}
-            <div className="grid grid-cols-[64px_1fr_1fr_40px] items-center gap-2">
-              <span className="font-semibold num">{r.nummer}e</span>
-              <Invoer type="time" value={r.begin} onChange={(e) => zet(i, 'begin', e.target.value)} aria-label={`Begin ${r.nummer}e lesuur`} />
-              <Invoer type="time" value={r.einde} onChange={(e) => zet(i, 'einde', e.target.value)} aria-label={`Einde ${r.nummer}e lesuur`} />
-              {i === rijen.length - 1 && rijen.length > 1 && !laatsteInGebruik ? (
-                <button onClick={() => setRijen(rijen.slice(0, -1))} className="rounded-lg p-2 text-muted hover:bg-rood-soft hover:text-rood" aria-label="Laatste lesuur verwijderen"><Trash2 className="size-4" /></button>
-              ) : <span />}
-            </div>
-          </div>
-        ))}
-      </div>
+    <Kaart titel="Lesuren en pauzes" className="max-w-xl">
+      <p className="mb-4 text-sm text-muted">Gelden voor alle klassen en elke dag. Pas je een lesuur of pauze aan, dan schuiven de lesuren erna vanzelf mee.</p>
+      <ol className="space-y-2">
+        {rijen.map((r, i) => {
+          const p = pauzes[r.nummer]
+          const laatste = i === rijen.length - 1
+          return (
+            <li key={r.nummer}>
+              <div className="grid grid-cols-[48px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2">
+                <span className="font-semibold num">{r.nummer}e</span>
+                <Invoer type="time" value={r.begin} onChange={(e) => zetTijd(i, 'begin', e.target.value)} aria-label={`Begin ${r.nummer}e lesuur`} />
+                <Invoer type="time" value={r.einde} onChange={(e) => zetTijd(i, 'einde', e.target.value)} aria-label={`Einde ${r.nummer}e lesuur`} />
+                {laatste && rijen.length > 1 && !laatsteInGebruik ? (
+                  <button type="button" onClick={verwijderLaatste} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label="Laatste lesuur verwijderen"><Trash2 className="size-4" /></button>
+                ) : <span />}
+              </div>
+              {!laatste && (p != null ? (
+                <div className="mt-2 rounded-xl border border-dashed border-line bg-surface-2/60 p-2.5">
+                  <div className="grid grid-cols-[minmax(0,1fr)_96px_44px] items-end gap-2">
+                    <Veld label="Pauze"><Invoer value={p} maxLength={40} onChange={(e) => setPauzes({ ...pauzes, [r.nummer]: e.target.value })} placeholder="Bv. Speeltijd" /></Veld>
+                    <Veld label="Minuten"><Invoer type="number" inputMode="numeric" min={0} max={180} value={gat(i)} onChange={(e) => zetDuur(i, Number(e.target.value))} /></Veld>
+                    <button type="button" onClick={() => pauzeWeg(i)} className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`Pauze na het ${r.nummer}e lesuur verwijderen`}><Trash2 className="size-4" /></button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted num">{r.einde}–{rijen[i + 1].begin}</p>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center gap-2 pl-[56px] text-xs text-muted">
+                  {gat(i) > 0 && <span className="num">{gat(i)} min tussen</span>}
+                  <button type="button" onClick={() => pauzeErbij(i)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 font-semibold text-bord hover:bg-bord-soft"><Plus className="size-3.5" />Pauze</button>
+                </div>
+              ))}
+            </li>
+          )
+        })}
+      </ol>
       {laatsteInGebruik ? <p className="mt-2 text-xs text-muted">Het laatste lesuur staat in het rooster en kan je daarom niet verwijderen.</p> : null}
       {fouten.length > 0 && <p className="mt-3 rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood">{fouten[0]}</p>}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         {rijen.length < 12 && <Knop variant="rand" onClick={voegToe}><Plus className="size-4" />Lesuur</Knop>}
         <Knop onClick={bewaar} bezig={bezig} disabled={fouten.length > 0}>Opslaan</Knop>
       </div>
     </Kaart>
   )
 }
-

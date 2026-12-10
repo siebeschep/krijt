@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, useEvaluaties, useInbox, useItems, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
-import { LesStatus, wijzigingTekst } from '../components/Rooster'
-import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag } from '../lib/utils'
+import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
+import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Avatar, Kaart, Knop, Laden, Leeg, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
 
@@ -26,7 +26,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
   if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
   return (
     <ol className="space-y-1">
-      {lessen.map((l) => {
+      {lessen.map((l, idx) => {
         const lg = basis.lesgroep.get(l.lesgroep_id)
         const vak = basis.vak.get(lg?.vak_id ?? '')
         const extra = items.filter((i) => i.lesgroep_id === l.lesgroep_id && i.datum === dag)
@@ -34,7 +34,9 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
         const uitleg = wijzigingTekst(l, pNaam)
         const labels = l.status !== 'vervalt' ? extra.slice(0, 2) : []
         return (
-          <li key={l.sleutel} className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : 'odd:bg-surface-2/50')}>
+          <Fragment key={l.sleutel}>
+          {idx > 0 && pauzesTussen(lessen[idx - 1].lesuur, l.lesuur).map((p) => <li key={p.begin}><PauzeBalk {...p} className="rounded-xl bg-transparent" /></li>)}
+          <li className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : 'bg-surface-2/40')}>
             {actief && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-krijt" />}
             <div className="w-12 shrink-0 text-right num">
               <div className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</div>
@@ -52,6 +54,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
               )}
             </div>
           </li>
+          </Fragment>
         )
       })}
       {wd === 3 && !lessen.some((l) => l.lesuur > 4) && <li className="px-3 pt-2 text-sm text-muted">Woensdagnamiddag vrij ☀︎</li>}

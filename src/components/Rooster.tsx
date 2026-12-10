@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, Trash2 } from 'lucide-react'
+import { CalendarPlus, Coffee, Trash2 } from 'lucide-react'
 import { lkNaam, lkNamen, useMij } from '../lib/data'
 import type { Les } from '../lib/rooster'
 import { STATUS_LABEL } from '../lib/rooster'
@@ -229,6 +229,17 @@ export function LeerkrachtKiezer({ gekozen, zet, label }: { gekozen: string[]; z
           {over.map((k) => <option key={k.id} value={k.id}>{lkNaam(k)}{k.profiel_id ? '' : ' (geen account)'}</option>)}
         </select>
       )}
+    </div>
+  )
+}
+
+/** Een pauze tussen twee lesuren: naam en tijd, over de volle breedte. */
+export function PauzeBalk({ naam, begin, einde, className }: { naam: string; begin: string; einde: string; className?: string }) {
+  return (
+    <div className={cn('flex items-center gap-2 bg-surface-2/70 px-3 py-1.5 text-xs text-muted', className)}>
+      <Coffee className="size-3.5 shrink-0" aria-hidden />
+      <span className="font-semibold text-ink/80">{naam}</span>
+      <span className="num">{begin}–{einde}</span>
     </div>
   )
 }

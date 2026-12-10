@@ -21,13 +21,34 @@ export function zetLesuren(rijen: { nummer: number; begin: string; einde: string
   for (const r of rijen) LESUREN[r.nummer] = [r.begin.slice(0, 5), r.einde.slice(0, 5)]
 }
 export const UREN = () => Object.keys(LESUREN).map(Number).sort((a, b) => a - b)
-/** Is er een pauze van minstens 20 minuten vóór dit lesuur? */
-export function pauzeVoor(u: number) {
-  const vorig = LESUREN[u - 1]
+
+/** Pauzes met een naam, per lesuur waarna ze vallen. Ingesteld door de directie. */
+export const PAUZES: Record<number, string> = {}
+let pauzesGeladen = false
+export function zetPauzes(rijen: { na_lesuur: number; naam: string }[] | null) {
+  if (!rijen) return
+  pauzesGeladen = true
+  for (const k of Object.keys(PAUZES)) delete PAUZES[Number(k)]
+  for (const r of rijen) PAUZES[r.na_lesuur] = r.naam
+}
+const minuten = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+/** De pauze ná lesuur u (met naam en tijden), of null. */
+export function pauzeNa(u: number): { naam: string; begin: string; einde: string } | null {
   const dit = LESUREN[u]
-  if (!vorig || !dit) return false
-  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-  return min(dit[0]) - min(vorig[1]) >= 20
+  const volgend = LESUREN[UREN().find((x) => x > u) ?? -1]
+  if (!dit || !volgend) return null
+  if (pauzesGeladen) return PAUZES[u] ? { naam: PAUZES[u], begin: dit[1], einde: volgend[0] } : null
+  const gat = minuten(volgend[0]) - minuten(dit[1])
+  return gat >= 10 ? { naam: gat >= 40 ? 'Middagpauze' : 'Speeltijd', begin: dit[1], einde: volgend[0] } : null
+}
+/** Pauzes tussen lesuur a en lesuur b (a < b). */
+export function pauzesTussen(a: number, b: number) {
+  return UREN().filter((u) => u >= a && u < b).map(pauzeNa).filter(Boolean) as { naam: string; begin: string; einde: string }[]
+}
+/** Valt er een pauze vlak vóór dit lesuur? */
+export function pauzeVoor(u: number) {
+  const vorig = [...UREN()].reverse().find((x) => x < u)
+  return vorig != null && !!pauzeNa(vorig)
 }
 
 export const DAGEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag']
