@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { DEMO, supabase, vertaalFout } from '../lib/supabase'
+import { andereAanmeldingen, DEMO, gebruikAanmelding, supabase, vertaalFout } from '../lib/supabase'
 import { Logo } from '../components/Layout'
 import { Invoer, Knop, Veld } from '../components/ui'
 
@@ -50,6 +50,7 @@ export function Login() {
   const [fout, setFout] = useState('')
   const [bezig, setBezig] = useState<string | null>(null)
   const [afgemeld, setAfgemeld] = useState(false)
+  const [andere] = useState(andereAanmeldingen)
   useEffect(() => {
     document.title = 'Aanmelden · Krijt'
     try { if (sessionStorage.getItem('krijt-afgemeld')) { setAfgemeld(true); sessionStorage.removeItem('krijt-afgemeld') } } catch { /* */ }
@@ -99,7 +100,23 @@ export function Login() {
           <p className="mt-1.5 text-muted">Met het account dat je van school kreeg.</p>
           {afgemeld && <p role="status" className="mt-4 rounded-xl bg-bord-soft px-3 py-2 text-sm text-bord">Je bent afgemeld. Op een gedeelde computer sluit je best ook de browser.</p>}
 
-          <form onSubmit={aanmelden} className="mt-7 space-y-4">
+          {andere.length > 0 && (
+            <div className="mt-6">
+              <p className="mb-2 text-sm font-medium">Verder als</p>
+              <ul className="space-y-1.5">
+                {andere.map((a) => (
+                  <li key={a.slot}>
+                    <button type="button" onClick={() => gebruikAanmelding(a.slot)} className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-left hover:border-bord">
+                      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{a.naam.split(' · ')[0]}</span><span className="block truncate text-xs text-muted">{a.naam.split(' · ')[1]}{a.open ? ' · open in een ander tabblad' : ''}</span></span>
+                      <ArrowRight className="size-4 shrink-0 text-muted" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-sm text-muted">Of meld hieronder aan met een ander account. Elk tabblad kan een eigen account hebben.</p>
+            </div>
+          )}
+          <form onSubmit={aanmelden} className={andere.length ? 'mt-4 space-y-4' : 'mt-7 space-y-4'}>
             <Veld label="E-mailadres of gebruikersnaam">
               <Invoer type="text" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="naam@school.be of je gebruikersnaam" />
             </Veld>

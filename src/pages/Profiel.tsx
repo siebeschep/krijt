@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, LogOut } from 'lucide-react'
 import { useMij, useSessie } from '../lib/data'
-import { supabase, vertaalFout } from '../lib/supabase'
+import { afmelden, supabase, vertaalFout } from '../lib/supabase'
 import { cn, naam, ROL_LABEL } from '../lib/utils'
 import { Avatar, Invoer, Kaart, Knop, PaginaKop, Segment, Veld, useMeld } from '../components/ui'
 import { GebruikersnaamInvoer } from '../components/Gebruikersnaam'
@@ -102,7 +102,7 @@ export function Profiel() {
 
         <Kaart titel="Afmelden">
           <p className="mb-3 text-sm text-muted">Op een gedeelde computer meld je best altijd af.</p>
-          <Knop variant="gevaar" onClick={() => { try { sessionStorage.setItem('krijt-afgemeld', '1') } catch { /* */ } supabase.auth.signOut() }}><LogOut className="size-4" />Afmelden</Knop>
+          <Knop variant="gevaar" onClick={() => { try { sessionStorage.setItem('krijt-afgemeld', '1') } catch { /* */ } afmelden() }}><LogOut className="size-4" />Afmelden</Knop>
         </Kaart>
       </div>
     </>

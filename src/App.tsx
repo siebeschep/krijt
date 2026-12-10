@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { schoonGebruikersnaam } from './components/Gebruikersnaam'
 import { MijProvider, useMij, useSessie } from './lib/data'
-import { supabase } from './lib/supabase'
+import { afmelden, supabase } from './lib/supabase'
 import type { Rol } from './lib/types'
 import { Layout, Logo } from './components/Layout'
 import { Invoer, Knop, Veld } from './components/ui'
@@ -34,7 +34,7 @@ function GeenToegang() {
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
       <Logo />
       <p className="max-w-sm text-muted">Je account is nog niet gekoppeld aan een school. Vraag de directie of het secretariaat om je rol in te stellen.</p>
-      <Knop variant="rand" onClick={() => supabase.auth.signOut()}>Afmelden</Knop>
+      <Knop variant="rand" onClick={() => afmelden()}>Afmelden</Knop>
     </div>
   )
 }
@@ -77,7 +77,7 @@ function EigenWachtwoord({ voornaam, uid }: { voornaam?: string; uid: string }) 
           </Veld>
         </div>
         <Knop type="submit" bezig={bezig} className="mt-5 w-full">Wachtwoord opslaan</Knop>
-        <button type="button" onClick={() => supabase.auth.signOut()} className="mt-3 min-h-11 w-full text-sm font-medium text-muted hover:text-ink">Afmelden</button>
+        <button type="button" onClick={() => afmelden()} className="mt-3 min-h-11 w-full text-sm font-medium text-muted hover:text-ink">Afmelden</button>
       </form>
     </main>
   )

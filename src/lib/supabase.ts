@@ -7,9 +7,73 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_L3LxOP
 /** Demo-omgeving (fictieve school, demo-knoppen). Zet VITE_DEMO=0 voor een echte school. */
 export const DEMO = (import.meta.env.VITE_DEMO ?? '1') !== '0'
 
+/* ───────── Eén aanmelding per tabblad ─────────
+ * Elk tabblad heeft zijn eigen "plek" voor de aanmelding. Zo kan je in twee tabbladen met verschillende
+ * accounts werken, en afmelden in het ene tabblad meldt het andere niet af.
+ * Een nieuw tabblad (of de app na opnieuw opstarten) neemt de laatst gebruikte aanmelding over van een
+ * tabblad dat niet meer open is. */
+const SLEUTEL = 'krijt-sessie-'
+const isSlot = (k: string) => /^krijt-sessie-[a-z0-9]+$/.test(k)
+const nieuwSlot = () => Math.random().toString(36).slice(2, 10)
+const leeft = (slot: string) => Date.now() - Number(localStorage.getItem('krijt-tik-' + slot) ?? 0) < 12_000
+function kiesSlot(): string {
+  try {
+    const bestaand = sessionStorage.getItem('krijt-slot')
+    if (bestaand) return bestaand
+    let slot = ''
+    const oud = localStorage.getItem('krijt-sessie')
+    if (oud) {
+      // Aanmelding van vóór deze regeling overnemen
+      slot = nieuwSlot()
+      localStorage.setItem(SLEUTEL + slot, oud)
+      localStorage.removeItem('krijt-sessie')
+    } else {
+      const vrij = Object.keys(localStorage).filter(isSlot).map((k) => k.slice(SLEUTEL.length)).filter((x) => !leeft(x))
+        .sort((a, b) => Number(localStorage.getItem('krijt-gebruikt-' + b) ?? 0) - Number(localStorage.getItem('krijt-gebruikt-' + a) ?? 0))
+      slot = vrij[0] ?? nieuwSlot()
+      // Te veel oude aanmeldingen opruimen
+      for (const x of vrij.slice(5)) wisSlot(x)
+    }
+    sessionStorage.setItem('krijt-slot', slot)
+    return slot
+  } catch { return 'standaard' }
+}
+function wisSlot(slot: string) {
+  for (const k of [SLEUTEL + slot, 'krijt-tik-' + slot, 'krijt-gebruikt-' + slot, 'krijt-naam-' + slot]) localStorage.removeItem(k)
+}
+export const SLOT = kiesSlot()
+try {
+  const tik = () => { localStorage.setItem('krijt-tik-' + SLOT, String(Date.now())); localStorage.setItem('krijt-gebruikt-' + SLOT, String(Date.now())) }
+  tik()
+  setInterval(tik, 4_000)
+  addEventListener('pagehide', () => localStorage.setItem('krijt-tik-' + SLOT, '0'))
+  addEventListener('pageshow', tik)
+} catch { /* geen opslag */ }
+
+/** Aanmeldingen in andere tabbladen of van eerder, om snel mee verder te gaan. */
+export function andereAanmeldingen(): { slot: string; naam: string; open: boolean }[] {
+  try {
+    return Object.keys(localStorage).filter(isSlot).map((k) => k.slice(SLEUTEL.length)).filter((x) => x !== SLOT && localStorage.getItem('krijt-naam-' + x))
+      .map((x) => ({ slot: x, naam: localStorage.getItem('krijt-naam-' + x)!, open: leeft(x) }))
+  } catch { return [] }
+}
+export function gebruikAanmelding(slot: string) {
+  try { sessionStorage.setItem('krijt-slot', slot) } catch { /* */ }
+  location.reload()
+}
+export function onthoudNaam(naam: string) {
+  try { localStorage.setItem('krijt-naam-' + SLOT, naam) } catch { /* */ }
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'krijt-sessie' },
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: SLEUTEL + SLOT },
 })
+
+/** Afmelden in dit tabblad (andere tabbladen en toestellen blijven aangemeld). */
+export async function afmelden() {
+  try { localStorage.removeItem('krijt-naam-' + SLOT) } catch { /* */ }
+  await supabase.auth.signOut({ scope: 'local' })
+}
 
 /** Gooit een nette fout als Supabase er één teruggeeft. */
 export function check<T>(res: { data: T; error: { message: string } | null }): T {

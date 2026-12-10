@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { useMeldingen } from '../lib/meldingen'
-import { DEMO, supabase } from '../lib/supabase'
+import { afmelden as afmeldenTabblad, DEMO, onthoudNaam } from '../lib/supabase'
 import type { Rol } from '../lib/types'
 import { cn, naam, ROL_LABEL } from '../lib/utils'
 import { Avatar, IconKnop, Venster } from './ui'
@@ -73,6 +73,9 @@ export function Layout() {
   const nav = useNavigate()
   const items = NAV.filter((n) => n.rollen.includes(rol))
 
+  // Onthoud wie in dit tabblad is aangemeld (om in een nieuw tabblad snel verder te gaan)
+  useEffect(() => { onthoudNaam(`${naam(ik)} · ${ROL_LABEL[rol]}`) }, [ik, rol])
+
   // Als app op het beginscherm: na opnieuw opstarten (of na een half uur weg) altijd terug naar Vandaag
   useEffect(() => {
     const alsApp = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
@@ -110,7 +113,7 @@ export function Layout() {
   const klas = basis.klas.get((doel ?? ik).klas_id ?? '')
   const afmelden = () => {
     try { sessionStorage.setItem('krijt-afgemeld', '1') } catch { /* */ }
-    supabase.auth.signOut()
+    afmeldenTabblad()
   }
   const isOnderaan = (pad: string) => pad === '/' ? loc.pathname === '/' : loc.pathname.startsWith(pad)
   const meerActief = !ONDERAAN.some(isOnderaan)
