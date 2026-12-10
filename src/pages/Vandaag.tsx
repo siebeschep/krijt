@@ -153,7 +153,7 @@ export function Vandaag() {
   const [bewerk, setBewerk] = useState<AgendaItem | null | 'nieuw'>(null)
   const activiteitenOp = useActiviteitenOp()
   // Examenmodus
-  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14)
+  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14, rol === 'leerkracht')
   const exAlle = useExamens(examen ? [examen.id] : [])
   const tzAlle = useToezichten(examen && rol === 'leerkracht' ? [examen.id] : [])
   const mijnExamens = (exAlle.data ?? []).filter((e) => lesgroepIds.includes(e.lesgroep_id) && e.datum >= vandaag())

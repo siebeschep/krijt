@@ -75,12 +75,12 @@ export function Layout() {
   const loc = useLocation()
   const nav = useNavigate()
   // Examenmodus: Examens komt bovenaan, de studieplanner schuift mee naar voren en Taken verdwijnt tijdens de examens
-  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14)
+  const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14, rol === 'leerkracht')
   const items = useMemo(() => {
     const lijst = NAV.filter((n) => n.rollen.includes(rol))
     if (rol === 'admin') return [...lijst.slice(0, -1), EXAMENS, lijst[lijst.length - 1]]
     if (!examen) return lijst
-    const tijdens = examen.van <= vandaag() && examen.lessen_verbergen
+    const tijdens = examen.van <= vandaag() && examen.lessen_verbergen && examen.gepubliceerd
     const rest = lijst.filter((n) => n.pad !== '/planner' && !(tijdens && n.pad === '/taken'))
     const planner = lijst.find((n) => n.pad === '/planner')
     return [rest[0], EXAMENS, ...(planner ? [planner] : []), ...rest.slice(1)]

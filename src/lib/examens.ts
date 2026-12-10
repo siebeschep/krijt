@@ -4,10 +4,10 @@ import { check, supabase } from './supabase'
 import type { AgendaItem, Examen, Examenperiode, Toezicht } from './types'
 import { plusDagen, vandaag } from './utils'
 
-/** De examenperiode die nu loopt of binnen twee weken begint (enkel gepubliceerde). */
-export function huidigeExamenperiode(basis: Basis, dagen = 14): Examenperiode | undefined {
+/** De examenperiode die nu loopt of binnen enkele weken begint. Leerkrachten zien ze ook vóór ze bekendgemaakt is. */
+export function huidigeExamenperiode(basis: Basis, dagen = 14, ookNietBekend = false): Examenperiode | undefined {
   const nu = vandaag()
-  return basis.examenperiodes.find((p) => p.gepubliceerd && plusDagen(p.van, -dagen) <= nu && nu <= p.tot)
+  return basis.examenperiodes.find((p) => (p.gepubliceerd || ookNietBekend) && plusDagen(p.van, -dagen) <= nu && nu <= p.tot)
 }
 
 export function useExamens(periodeIds: string[]) {
