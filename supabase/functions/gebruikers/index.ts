@@ -110,8 +110,22 @@ Deno.serve(async (req) => {
         const { data: huidig } = await admin.auth.admin.getUserById(id);
         if (huidig?.user?.app_metadata?.zonder_email) attrs.app_metadata = { ...(huidig.user.app_metadata ?? {}), ...((attrs.app_metadata as object) ?? {}), zonder_email: false };
       }
+      if (email === "") {
+        // E-mailadres weghalen: kan enkel als er een gebruikersnaam is om mee aan te melden.
+        const nieuweNaam = typeof body.gebruikersnaam === "string" ? body.gebruikersnaam.trim().toLowerCase() : null;
+        if (nieuweNaam && !GEBRUIKERSNAAM.test(nieuweNaam)) return json({ error: "Een gebruikersnaam heeft 3 tot 30 tekens: kleine letters, cijfers, punt of streepje" }, 400);
+        const { data: huidigeNaam } = await admin.from("gebruikersnamen").select("naam").eq("profiel_id", id).maybeSingle();
+        if (!(nieuweNaam ?? huidigeNaam?.naam)) return json({ error: "Vul eerst een gebruikersnaam in: zonder e-mailadres meldt deze persoon daarmee aan" }, 400);
+        const { data: huidig } = await admin.auth.admin.getUserById(id);
+        if (!isIntern(huidig?.user?.email)) {
+          attrs.email = `${crypto.randomUUID()}@${INTERN[0]}`;
+          attrs.email_confirm = true;
+          attrs.app_metadata = { ...(huidig?.user?.app_metadata ?? {}), ...((attrs.app_metadata as object) ?? {}), zonder_email: true };
+        }
+      }
       if (Object.keys(attrs).length) {
-        const { error } = await admin.auth.admin.updateUserById(id, attrs);
+        let { error } = await admin.auth.admin.updateUserById(id, attrs);
+        if (error && email === "" && /invalid/i.test(error.message)) ({ error } = await admin.auth.admin.updateUserById(id, { ...attrs, email: `${crypto.randomUUID()}@${INTERN[1]}` }));
         if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres is al in gebruik" : error.message }, 400);
       }
       if (!bestaand) {

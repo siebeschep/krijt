@@ -184,7 +184,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
   const bewaar = async () => {
     if (!doel) return
     if (!f.voornaam.trim()) return meld('Vul een voornaam in.', true)
-    if (doel.soort === 'nieuw' && !f.email.trim() && !f.gebruikersnaam.trim()) return meld('Vul een e-mailadres of een gebruikersnaam in.', true)
+    if (!f.email.trim() && !f.gebruikersnaam.trim()) return meld('Vul een e-mailadres of een gebruikersnaam in.', true)
     setBezig(true)
     try {
       if (doel.soort === 'nieuw') {

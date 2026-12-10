@@ -6,6 +6,7 @@ import './index.css'
 import App from './App'
 import { SessieProvider } from './lib/data'
 import { MeldProvider } from './components/ui'
+import { Foutgrens } from './components/Foutgrens'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true } },
@@ -17,7 +18,9 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <SessieProvider>
           <MeldProvider>
-            <App />
+            <Foutgrens>
+              <App />
+            </Foutgrens>
           </MeldProvider>
         </SessieProvider>
       </BrowserRouter>

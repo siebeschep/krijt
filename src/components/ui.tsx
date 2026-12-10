@@ -163,8 +163,9 @@ export function Veld({ label, hint, fout, children, className, verplicht }: { la
   const id = useId()
   const hintId = hint ? `${id}-hint` : undefined
   const foutId = fout ? `${id}-fout` : undefined
-  const kind = Children.only(children)
-  const veld = isValidElement(kind)
+  // Eén veld: koppel label, hint en fout eraan. Meerdere kinderen (bv. een lijst en een zoekveld): laat ze zoals ze zijn.
+  const kind = Children.count(children) === 1 ? Children.toArray(children)[0] : null
+  const veld = kind && isValidElement(kind)
     ? cloneElement(kind as ReactElement<Record<string, unknown>>, {
         'aria-invalid': fout ? true : undefined,
         'aria-describedby': [foutId, hintId].filter(Boolean).join(' ') || undefined,
@@ -172,7 +173,7 @@ export function Veld({ label, hint, fout, children, className, verplicht }: { la
         // De naam van het veld is enkel het label; de hint is de beschrijving
         'aria-labelledby': (kind.props as Record<string, unknown>)['aria-label'] || (typeof kind.type === 'string' && !['input', 'select', 'textarea'].includes(kind.type)) ? undefined : `${id}-label`,
       })
-    : kind
+    : children
   return (
     <label className={cn('block', className)}>
       <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium">{label}{verplicht && <span className="text-rood" aria-hidden> *</span>}</span>
