@@ -5,7 +5,7 @@ import { check, supabase } from './supabase'
 import { klasVolgorde, zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
-  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT, Activiteit } from './types'
+  Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT, Activiteit, Examenperiode } from './types'
 
 /* ───────── Sessie ───────── */
 const SessieCtx = createContext<Session | null | undefined>(undefined)
@@ -59,10 +59,29 @@ export interface Basis {
   vakantieOp: (datum: string) => string | undefined
   /** activiteiten voor een deel van de school (wat deze gebruiker mag zien) */
   activiteiten: Activiteit[]
+  /** examenperiodes (leerlingen en ouders zien enkel de gepubliceerde) */
+  examenperiodes: Examenperiode[]
+  /** gepubliceerde examenperiode met verborgen lessen op die dag (of undefined) */
+  examenOp: (datum: string) => Examenperiode | undefined
 }
 
 export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
 export const lkNamen = (l: Leerkracht[], leeg = 'Geen leerkracht') => (l.length ? l.map(lkNaam).join(', ') : leeg)
+
+/** Heel donkere vakkleuren (bv. zwart voor Frans) worden lichter in donkere modus, zodat ze leesbaar blijven. */
+function leesbareKleur(v: Vak): Vak {
+  const echt = v.kleur
+  const m = /^#?([0-9a-f]{6})$/i.exec(echt)
+  if (!m) return { ...v, kleur_echt: echt }
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+  const lum = (c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }
+  const L = 0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b)
+  if (L >= 0.06) return { ...v, kleur_echt: echt }
+  const licht = '#' + [r, g, b].map((c) => Math.round(c + (255 - c) * 0.58).toString(16).padStart(2, '0')).join('')
+  const uit = { ...v, kleur_echt: echt }
+  Object.defineProperty(uit, 'kleur', { enumerable: true, get: () => (typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? licht : echt) })
+  return uit
+}
 
 export function useBasis(enabled = true) {
   return useQuery({
@@ -70,7 +89,7 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt, vk, ac] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt, vk, ac, ep] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
@@ -84,7 +103,9 @@ export function useBasis(enabled = true) {
         supabase.from('klastitularissen').select('klas_id,leerkracht_id'),
         supabase.from('vakanties').select('id,naam,van,tot').order('van'),
         supabase.from('activiteiten').select('*').order('van'),
+        supabase.from('examenperiodes').select('*').order('van'),
       ])
+      const examenperiodes = (ep.error ? [] : ep.data) as Examenperiode[]
       const activiteiten = (ac.error ? [] : ac.data) as Activiteit[]
       const vakanties = (vk.error ? [] : vk.data) as { id: string; naam: string; van: string; tot: string }[]
       const titularissen = new Map<string, string[]>()
@@ -101,7 +122,7 @@ export function useBasis(enabled = true) {
       const pauzes = (pz.error ? null : pz.data) as { na_lesuur: number; naam: string }[] | null
       zetPauzes(pauzes)
       const klassen = (check(k) as Klas[]).sort((a, b) => klasVolgorde(a.naam, b.naam))
-      const vakken = check(v) as Vak[]
+      const vakken = (check(v) as Vak[]).map(leesbareKleur)
       const lesgroepen = check(l) as Lesgroep[]
       const rooster = check(r) as RoosterSlot[]
       const profielen = check(p) as Profiel[]
@@ -126,6 +147,8 @@ export function useBasis(enabled = true) {
         vakanties,
         vakantieOp: (d) => vakanties.find((x) => x.van <= d && d <= x.tot)?.naam,
         activiteiten,
+        examenperiodes,
+        examenOp: (d) => examenperiodes.find((x) => x.gepubliceerd && x.lessen_verbergen && x.van <= d && d <= x.tot),
       }
     },
   })
@@ -241,6 +264,8 @@ export async function bewaarOnderwerp(lessen: { lesgroep_id: string; datum: stri
 
 /* ───────── Agenda ───────── */
 export function useItems(van: string, tot: string, lesgroepIds: string[]) {
+  const basis = useBasis()
+  const examenOp = basis.data?.examenOp
   return useQuery({
     queryKey: ['items', van, tot, lesgroepIds.length, lesgroepIds[0]],
     enabled: lesgroepIds.length > 0,
@@ -249,6 +274,8 @@ export function useItems(van: string, tot: string, lesgroepIds: string[]) {
         await supabase.from('agenda_items').select('*').in('lesgroep_id', lesgroepIds)
           .gte('datum', van).lte('datum', tot).order('datum').order('lesuur', { nullsFirst: true }),
       ) as AgendaItem[],
+    // Tijdens de examens zijn er geen taken of toetsen in de agenda (de examens komen in de plaats)
+    select: (lijst) => (examenOp ? lijst.filter((i) => !examenOp(i.datum)) : lijst),
   })
 }
 

@@ -122,14 +122,14 @@ function ActiviteitVorm({ begin, sluit }: { begin: Vorm; sluit: () => void }) {
   const deelnemers = basis.profielen.filter((p) => p.rol === 'leerling' && (f.leerlingen.includes(p.id) || (p.klas_id && (f.klassen.includes(p.klas_id) || f.jaren.includes(jaarVan(basis.klas.get(p.klas_id)?.naam ?? ''))))))
   const tijdelijk: Activiteit = { id: 'x', naam: f.naam, van: f.van, tot: f.tot, begin_tijd: f.heleDag ? null : f.begin, eind_tijd: f.heleDag ? null : f.einde, plaats: null, uitleg: null, klassen: f.klassen, jaren: f.jaren, leerlingen: f.leerlingen, leerkrachten: f.leerkrachten }
   const geraakt = useMemo(() => {
-    const uit: { lesgroep: string; leerkrachten: string[] }[] = []
+    const uit: { lesgroep: string; leerkrachten: string[]; datum: string; lesuur: number; begeleid: boolean; lk: string[] }[] = []
     for (let d = f.van, n = 0; d <= f.tot && n < 40; d = plusDagen(d, 1), n++) {
       if (ISO_WEEKDAG(d) > 5 || basis.vakantieOp(d)) continue
       for (const s of basis.rooster.filter((x) => x.weekdag === ISO_WEEKDAG(d) && overlaptLesuur(tijdelijk, x.lesuur))) {
         const lk = basis.lkVanSlot(s)
         const klas = klasDoetMee(tijdelijk, basis.lesgroep.get(s.lesgroep_id)?.klas_id, basis)
         const begeleid = lk.length > 0 && lk.every((k) => f.leerkrachten.includes(k.id))
-        if (klas || begeleid) uit.push({ lesgroep: s.lesgroep_id, leerkrachten: lk.map((k) => k.profiel_id).filter((x): x is string => !!x) })
+        if (klas || begeleid) uit.push({ lesgroep: s.lesgroep_id, leerkrachten: lk.map((k) => k.profiel_id).filter((x): x is string => !!x), datum: d, lesuur: s.lesuur, begeleid: !klas, lk: lk.map((k) => k.id) })
       }
     }
     return uit
@@ -164,6 +164,28 @@ function ActiviteitVorm({ begin, sluit }: { begin: Vorm; sluit: () => void }) {
           rol === 'admin' ? 'De directie' : naam(ik),
         ].filter(Boolean).join('\n\n')
         if (aan.length) { check(await supabase.rpc('stuur_bericht', { p_ontvangers: aan, p_onderwerp: `Activiteit: ${rij.naam} (${fmt(f.van, 'd/M')})`, p_inhoud: inhoud })); verstuurd = aan.length }
+
+        // Andere klassen bij wie een les wegvalt omdat hun leerkracht begeleidt: een roosterwijziging per klas
+        const perKlas = new Map<string, typeof geraakt>()
+        for (const g of geraakt.filter((x) => x.begeleid)) {
+          const k = basis.lesgroep.get(g.lesgroep)?.klas_id
+          if (k) perKlas.set(k, [...(perKlas.get(k) ?? []), g])
+        }
+        for (const [klasId, lijst] of perKlas) {
+          const kl = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === klasId && !lln.includes(p.id)).map((p) => p.id)
+          if (!kl.length) continue
+          const ou = ((await supabase.from('ouder_kind').select('ouder_id').in('kind_id', kl)).data ?? []).map((r) => r.ouder_id as string)
+          const regels = [...lijst].sort((a, b) => a.datum.localeCompare(b.datum) || a.lesuur - b.lesuur)
+            .map((g) => `• ${basis.vakVan(g.lesgroep)?.naam ?? 'Les'}: ${fmt(g.datum, 'EEEE d MMMM')}, ${g.lesuur}e lesuur`)
+          const wie = [...new Set(lijst.flatMap((g) => g.lk))].map((id) => lkNaam(basis.leerkracht.get(id))).filter(Boolean)
+          const ontv = [...new Set([...kl, ...ou])]
+          check(await supabase.rpc('stuur_bericht', {
+            p_ontvangers: ontv,
+            p_onderwerp: `Roosterwijziging ${basis.klas.get(klasId)?.naam ?? ''}: ${regels.length === 1 ? 'les valt weg' : 'lessen vallen weg'}`,
+            p_inhoud: [`Deze ${regels.length === 1 ? 'les valt' : 'lessen vallen'} weg omdat ${wie.join(' en ')} ${rij.naam} ${wie.length === 1 ? 'begeleidt' : 'begeleiden'}:`, regels.join('\n'), 'Dit staat al in het lessenrooster.', rol === 'admin' ? 'De directie' : naam(ik)].join('\n\n'),
+          }))
+          verstuurd += ontv.length
+        }
       }
       meld(`${rij.naam} ${f.id ? 'aangepast' : 'toegevoegd'}${verstuurd ? `. Bericht verstuurd naar ${verstuurd} ${verstuurd === 1 ? 'persoon' : 'personen'}.` : ''}`)
       sluit()

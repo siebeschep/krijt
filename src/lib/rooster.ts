@@ -22,6 +22,8 @@ export interface Les {
 export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis: Basis, wijzigingen: Roosterwijziging[] = [], alsLeerkracht?: string): Les[] {
   // Geen lessen in een vakantie of op een vrije dag
   if (basis.vakantieOp?.(datum)) return []
+  // Tijdens de examens: geen gewone lessen
+  if (basis.examenOp?.(datum)) return []
   const ids = new Set(lesgroepIds)
   const wd = ISO_WEEKDAG(datum)
   const vandaagW = wijzigingen.filter((w) => w.datum === datum)

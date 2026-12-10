@@ -11,7 +11,7 @@ export interface Profiel {
   studie_voorkeur: Record<string, number>
 }
 export interface Klas { id: string; naam: string; richting: string | null }
-export interface Vak { id: string; naam: string; kort: string; kleur: string }
+export interface Vak { id: string; naam: string; kort: string; kleur: string; /** zoals bewaard (kleur past zich aan in donkere modus) */ kleur_echt?: string }
 export interface Lesgroep { id: string; vak_id: string; klas_id: string }
 /** Leerkracht met of zonder account (profiel_id = gekoppeld account). */
 export interface Leerkracht { id: string; voornaam: string; achternaam: string; profiel_id: string | null }
@@ -68,7 +68,8 @@ export interface Evaluatie {
   periode: string
   gepubliceerd: boolean
   /** DW = dagelijks werk, PW = proefwerk (examen) */
-  soort?: 'DW' | 'PW'
+  /** DW = dagelijks werk, PW = proefwerk, FO = formatief (telt niet mee) */
+  soort?: 'DW' | 'PW' | 'FO'
   /** commentaar voor de hele klas */
   commentaar?: string | null
   scores: Score[]
@@ -182,3 +183,8 @@ export interface Activiteit {
   /** begeleidende leerkrachten (leerkracht-ids) */
   leerkrachten: string[]
 }
+
+/* ───────── Examens ───────── */
+export interface Examenperiode { id: string; naam: string; van: string; tot: string; gepubliceerd: boolean; lessen_verbergen: boolean; studietijd: number }
+export interface Examen { id: string; periode_id: string; lesgroep_id: string; datum: string; begin_tijd: string; eind_tijd: string; lokaal: string | null; opmerking: string | null; studietijd: number | null }
+export interface Toezicht { id: string; periode_id: string; datum: string; begin_tijd: string; eind_tijd: string; lokaal: string | null; leerkracht_id: string | null; opmerking: string | null }

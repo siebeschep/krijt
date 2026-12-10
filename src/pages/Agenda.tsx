@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
 import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
+import { markeerGezien } from '../lib/gezien'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
@@ -69,6 +70,8 @@ export function Agenda() {
     }
     return m
   }, [maandag, groepen, basis, wijz.data, rol, ik.id])
+  // Wie de agenda bekijkt, heeft de roosterwijzigingen van deze week gezien (het getal bij Vandaag verdwijnt)
+  useEffect(() => { if (wijz.data) markeerGezien(ik.id, [...lessen.values()].flat()) }, [lessen, wijz.data, ik.id])
   const uren = UREN()
   // Live: waar zitten we nu in de dag (elke 30 seconden bijgewerkt)
   const [, tik] = useState(0)

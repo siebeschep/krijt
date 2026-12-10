@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmt, pctKleur, pctStatus } from '../lib/utils'
 
-export interface Punt { id: string; datum: string; titel: string; pct: number; score: string; soort: 'DW' | 'PW' }
+export interface Punt { id: string; datum: string; titel: string; pct: number; score: string; soort: 'DW' | 'PW' | 'FO' }
 
 /** Breedte van een element volgen (voor een grafiek die meeschaalt zonder te vervormen). */
 function useBreedte<T extends HTMLElement>() {
@@ -30,7 +30,8 @@ export function Verloop({ punten, totaal, label }: { punten: Punt[]; totaal: num
   const y = (p: number) => boven + (1 - Math.max(0, Math.min(100, p)) / 100) * (h - boven - onder)
   const stap = punten.length > 1 ? (w - links - rechts - 16) / (punten.length - 1) : 0
   const x = (i: number) => (punten.length > 1 ? links + 8 + i * stap : links + (w - links - rechts) / 2)
-  const beide = punten.some((p) => p.soort === 'PW') && punten.some((p) => p.soort === 'DW')
+  const soorten = new Set(punten.map((p) => p.soort))
+  const beide = soorten.size > 1
   const a = actief != null ? punten[actief] : null
 
   if (!punten.length) return null
@@ -39,8 +40,11 @@ export function Verloop({ punten, totaal, label }: { punten: Punt[]; totaal: num
       <figcaption className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="font-medium text-ink">{label}</span>
         {totaal != null && <span className="inline-flex items-center gap-1.5"><svg width="14" height="10" aria-hidden><line x1="0" x2="14" y1="5" y2="5" stroke="var(--ink)" strokeOpacity=".45" strokeWidth="1.5" /></svg>Totaal {Math.round(totaal)}%</span>}
-        {beide && <><span className="inline-flex items-center gap-1.5"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="4" fill="var(--muted)" /></svg>Dagelijks werk</span>
-          <span className="inline-flex items-center gap-1.5"><svg width="10" height="10" aria-hidden><rect x="1.5" y="1.5" width="7" height="7" transform="rotate(45 5 5)" fill="var(--muted)" /></svg>Proefwerk</span></>}
+        {beide && <>
+          {soorten.has('DW') && <span className="inline-flex items-center gap-1.5"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="4" fill="var(--muted)" /></svg>Dagelijks werk</span>}
+          {soorten.has('PW') && <span className="inline-flex items-center gap-1.5"><svg width="10" height="10" aria-hidden><rect x="1.5" y="1.5" width="7" height="7" transform="rotate(45 5 5)" fill="var(--muted)" /></svg>Proefwerk</span>}
+          {soorten.has('FO') && <span className="inline-flex items-center gap-1.5"><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="3.5" fill="none" stroke="var(--muted)" strokeWidth="2" /></svg>Formatief (telt niet mee)</span>}
+        </>}
       </figcaption>
       <div ref={ref} className="relative" onMouseLeave={() => setActief(null)}>
         {breedte > 0 && (
@@ -57,7 +61,9 @@ export function Verloop({ punten, totaal, label }: { punten: Punt[]; totaal: num
               const cx = x(i), cy = y(p.pct), k = pctKleur(p.pct), groot = actief === i
               return (
                 <g key={p.id}>
-                  {p.soort === 'PW'
+                  {p.soort === 'FO'
+                    ? <circle cx={cx} cy={cy} r={groot ? 6 : 4.5} fill="var(--surface)" stroke={k} strokeWidth="2.5" />
+                    : p.soort === 'PW'
                     ? <rect x={cx - (groot ? 6.5 : 5)} y={cy - (groot ? 6.5 : 5)} width={groot ? 13 : 10} height={groot ? 13 : 10} transform={`rotate(45 ${cx} ${cy})`} fill={k} stroke="var(--surface)" strokeWidth="2" />
                     : <circle cx={cx} cy={cy} r={groot ? 6.5 : 5} fill={k} stroke="var(--surface)" strokeWidth="2" />}
                   {/* groter raakvlak dan het punt zelf */}
@@ -74,7 +80,7 @@ export function Verloop({ punten, totaal, label }: { punten: Punt[]; totaal: num
           <div role="status" className="pointer-events-none absolute z-10 w-max max-w-56 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-md"
             style={{ left: Math.min(Math.max(x(actief) - 80, 0), w - 200), top: Math.max(y(a.pct) - 62, 0) }}>
             <p className="truncate font-semibold">{a.titel}</p>
-            <p className="text-muted">{fmt(a.datum, 'd MMM yyyy')} · {a.soort === 'PW' ? 'Proefwerk' : 'Dagelijks werk'}</p>
+            <p className="text-muted">{fmt(a.datum, 'd MMM yyyy')} · {a.soort === 'PW' ? 'Proefwerk' : a.soort === 'FO' ? 'Formatief, telt niet mee' : 'Dagelijks werk'}</p>
             <p className="font-medium num">{a.score} · {Math.round(a.pct)}% · {pctStatus(a.pct).toLowerCase()}</p>
           </div>
         )}

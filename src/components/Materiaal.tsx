@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowDown, ArrowUp, ChevronRight, ExternalLink, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
+  ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileVideo, Folder, FolderOpen, FolderPlus,
   Link2, MoreHorizontal, NotebookText, Pencil, Share2, Trash2, Upload,
 } from 'lucide-react'
 import { useMappen, useMaterialen, useMij, type VakMap } from '../lib/data'
@@ -42,6 +42,7 @@ export function SoortIcoon({ m }: { m: Materiaal }) {
 }
 
 const grootte = (b: number | null) => (b == null ? '' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} kB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`)
+const OFFICE = ['ppt', 'pptx', 'pps', 'ppsx', 'doc', 'docx', 'xls', 'xlsx', 'odt', 'odp', 'ods']
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
 /** Opent een bestand (in een nieuw tabblad), een link of een notitie. Wie het vak geeft, kan een notitie ook bewerken of verwijderen. */
@@ -53,11 +54,23 @@ export function useOpenMateriaal() {
   const [bewerk, setBewerk] = useState<{ titel: string; inhoud: string } | null>(null)
   const [wisVraag, setWisVraag] = useState(false)
   const [bezig, setBezig] = useState(false)
+  // Office-bestanden (PowerPoint, Word, Excel): keuze tussen bekijken in de browser en downloaden
+  const [office, setOffice] = useState<{ m: Materiaal; bekijk?: string; download?: string; fout?: boolean } | null>(null)
   const mag = (m: Materiaal) => rol === 'admin' || basis.geeftLes(m.lesgroep_id, ik.id)
   const bewerkNotitie = (m: Materiaal) => { setNotitie(m); setWisVraag(false); setBewerk({ titel: m.titel, inhoud: notitieHtml(m.inhoud ?? '') }) }
   const open = async (m: Materiaal) => {
     if (m.type === 'notitie') return setNotitie(m)
     if (m.type === 'link' && m.url) return window.open(m.url, '_blank', 'noopener')
+    if (m.type === 'bestand' && m.pad && OFFICE.includes(ext(m))) {
+      const naam = m.titel.toLowerCase().endsWith(`.${ext(m)}`) ? m.titel : `${m.titel}.${ext(m)}`
+      setOffice({ m })
+      const [b, d] = await Promise.all([
+        supabase.storage.from('materialen').createSignedUrl(m.pad, 3600),
+        supabase.storage.from('materialen').createSignedUrl(m.pad, 3600, { download: naam }),
+      ])
+      if (b.error || d.error || !b.data || !d.data) return setOffice({ m, fout: true })
+      return setOffice({ m, bekijk: b.data.signedUrl, download: d.data.signedUrl })
+    }
     if (m.type === 'bestand' && m.pad) {
       const bekijkbaar = ['pdf', ...BEELD, 'mp4', 'mov', 'webm', 'mp3', 'm4a', 'txt'].includes(ext(m))
       const naam = m.titel.toLowerCase().endsWith(`.${ext(m)}`) ? m.titel : `${m.titel}.${ext(m)}`
@@ -96,7 +109,26 @@ export function useOpenMateriaal() {
     : bewerk ? <><Knop variant="rand" onClick={() => setBewerk(null)}>Annuleren</Knop><Knop onClick={bewaar} bezig={bezig}>Opslaan</Knop></>
       : wisVraag ? <><span className="mr-auto self-center text-sm font-medium">Notitie verwijderen?</span><Knop variant="rand" onClick={() => setWisVraag(false)}>Nee</Knop><Knop variant="gevaar" onClick={wis} bezig={bezig}>Verwijderen</Knop></>
         : <><Knop variant="rand" className="mr-auto" onClick={() => setWisVraag(true)}><Trash2 className="size-4" />Verwijderen</Knop><Knop onClick={() => setBewerk({ titel: notitie.titel, inhoud: notitie.inhoud ?? '' })}><Pencil className="size-4" />Bewerken</Knop></>
+  const officeVenster = office && (
+    <Venster open sluit={() => setOffice(null)} titel={office.m.titel}>
+      <p className="mb-4 text-sm text-muted">{soort(office.m).label}{office.m.grootte ? ` · ${grootte(office.m.grootte)}` : ''}</p>
+      {office.fout ? <p className="text-sm font-medium text-rood" role="alert">Kon het bestand niet openen. Probeer het later opnieuw.</p> : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <a href={office.bekijk ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(office.bekijk)}` : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!office.bekijk}
+            className={cn('flex min-h-14 items-center justify-center gap-2 rounded-xl bg-bord px-4 text-[15px] font-semibold text-bord-ink', !office.bekijk && 'pointer-events-none opacity-60')}>
+            <Eye className="size-4" aria-hidden />{office.bekijk ? 'Bekijken in de browser' : 'Even geduld…'}
+          </a>
+          <a href={office.download} download target="_blank" rel="noopener noreferrer" aria-disabled={!office.download}
+            className={cn('flex min-h-14 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[15px] font-semibold hover:bg-surface-2', !office.download && 'pointer-events-none opacity-60')}>
+            <Download className="size-4" aria-hidden />Downloaden
+          </a>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">Bekijken gebeurt met Microsoft Office voor het web en werkt ook op een gsm zonder PowerPoint. Downloaden om het in een app te openen.</p>
+    </Venster>
+  )
   const venster = (
+    <>{officeVenster}
     <Venster open={!!notitie} sluit={sluit} titel={bewerk ? 'Notitie bewerken' : notitie?.titel ?? ''} breed rustig={!bewerk} voet={voet}>
       {bewerk ? (
         <div className="space-y-3">
@@ -105,6 +137,7 @@ export function useOpenMateriaal() {
         </div>
       ) : <div className="prose-krijt leading-relaxed" dangerouslySetInnerHTML={{ __html: notitieHtml(notitie?.inhoud ?? '') }} />}
     </Venster>
+    </>
   )
   return { open, venster, bewerkNotitie }
 }

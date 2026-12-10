@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, CalendarRange, ChevronRight, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
+import { markeerGezien } from '../lib/gezien'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
 import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
@@ -209,7 +210,7 @@ export function Vandaag() {
       {kort.length > 0 && (
         <section aria-label="In het kort" className={cn('mb-4 grid grid-cols-2 gap-2 sm:gap-3', kort.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
           {kort.map((k) => (
-            <Link key={k.label} to={k.naar} className={cn('rounded-2xl border bg-surface p-3 transition-colors hover:border-bord md:p-4', k.dringend ? 'border-oranje/50' : 'border-line')}>
+            <Link key={k.label} to={k.naar} onClick={() => { if (k.label === 'Roosterwijzigingen') markeerGezien(ik.id, [vandaag(), morgen].flatMap((d) => lessenOpDag(d, lesgroepIds, basis, wijz.data ?? [], alsLk))) }} className={cn('rounded-2xl border bg-surface p-3 transition-colors hover:border-bord md:p-4', k.dringend ? 'border-oranje/50' : 'border-line')}>
               <span className="block text-xs text-muted">{k.label}</span>
               <span className={cn('mt-0.5 block text-[15px] leading-snug font-semibold break-words', k.dringend && 'text-oranje')}>{k.waarde}</span>
             </Link>

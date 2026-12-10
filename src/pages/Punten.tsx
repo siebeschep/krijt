@@ -16,7 +16,7 @@ export function Punten() {
   return beheert ? <PuntenIngeven /> : <ResultatenLeerling />
 }
 
-const soortNaam = (s?: string) => (s === 'PW' ? 'Proefwerk' : 'Dagelijks werk')
+const soortNaam = (s?: string) => (s === 'PW' ? 'Proefwerk' : s === 'FO' ? 'Formatief (telt niet mee)' : 'Dagelijks werk')
 const pctTekst = (p: number | null | undefined) => (p == null ? '–' : `${procent(p)}%`)
 
 /** Keuzelijst met de rapportperiodes (+ heel het schooljaar). Waarde 'alles' = geen periode. */
@@ -200,7 +200,7 @@ function ScoreCel({ evaluatie, leerlingId, leerlingNaam, waarde, opmerking, rij,
   )
 }
 
-type EvalVorm = { id?: string; titel: string; max: string; datum: string; soort: 'DW' | 'PW'; commentaar: string }
+type EvalVorm = { id?: string; titel: string; max: string; datum: string; soort: 'DW' | 'PW' | 'FO'; commentaar: string }
 
 function PuntenIngeven() {
   const { basis, lesgroepIds, rol, ik } = useMij()
@@ -303,7 +303,7 @@ function PuntenIngeven() {
                     <th key={e.id} scope="col" className={cn('min-w-32 border-l border-line px-2 py-2 text-center font-normal', !e.gepubliceerd && 'bg-surface-2/60')}>
                       <p className="line-clamp-2 text-[13px] leading-tight font-semibold" title={e.titel}>{e.titel}</p>
                       <p className="mt-0.5 text-[11px] text-muted num">
-                        <span className={cn('mr-1 rounded px-1 py-px text-[10px] font-semibold', e.soort === 'PW' ? 'bg-ink text-surface' : 'bg-surface-2 text-muted')} title={soortNaam(e.soort)}>{e.soort ?? 'DW'}</span>
+                        <span className={cn('mr-1 rounded px-1 py-px text-[10px] font-semibold', e.soort === 'PW' ? 'bg-ink text-surface' : e.soort === 'FO' ? 'border border-dashed border-muted text-muted' : 'bg-surface-2 text-muted')} title={soortNaam(e.soort)}>{e.soort ?? 'DW'}</span>
                         /{komma(e.max_score, 1)} · {fmt(e.datum, 'd MMM')}
                       </p>
                       <div className="mt-1.5 flex justify-center gap-1">
@@ -410,7 +410,10 @@ function EvaluatieVenster({ vorm, lesgroepId, evaluatie, sluit, klaar }: { vorm:
       </>}>
       <form onSubmit={(e) => { e.preventDefault(); bewaar() }} className="space-y-4">
         <Veld label="Titel" verplicht fout={fout}><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} placeholder="Bv. Toets hoofdstuk 5" autoFocus={!f.id} /></Veld>
-        <Segment<'DW' | 'PW'> label="Soort evaluatie" waarde={f.soort} kies={(s) => setF({ ...f, soort: s })} opties={[{ w: 'DW', label: 'Dagelijks werk' }, { w: 'PW', label: 'Proefwerk' }]} />
+        <div>
+          <Segment<'DW' | 'PW' | 'FO'> label="Soort evaluatie" waarde={f.soort} kies={(s) => setF({ ...f, soort: s })} opties={[{ w: 'DW', label: 'Dagelijks werk' }, { w: 'PW', label: 'Proefwerk' }, { w: 'FO', label: 'Formatief' }]} />
+          {f.soort === 'FO' && <p className="mt-1.5 text-sm text-muted">Formatief: leerlingen zien de punten bij hun resultaten, maar ze tellen niet mee voor het totaal of het rapport.</p>}
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <Veld label="Op"><Invoer inputMode="decimal" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/[^0-9.,]/g, '') })} /></Veld>
           <Veld label="Datum"><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
