@@ -40,22 +40,22 @@ export function Taken() {
       <PaginaKop titel={rol === 'ouder' ? `Taken van ${doel?.voornaam ?? ''}` : 'Taken'}
         sub={rol === 'ouder' ? 'Alleen je kind kan taken afvinken.' : 'Vink af wat klaar is. Je planner rekent mee.'} />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-line bg-surface p-4 sm:col-span-2">
-          <div className="flex items-baseline justify-between">
+      <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-line bg-surface p-3.5 sm:col-span-2 sm:p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <p className="text-sm text-muted">Komende 7 dagen</p>
             <p className="text-sm font-medium num">{weekKlaar} van {week.length} af</p>
           </div>
           <div className="mt-3"><PctBalk pct={week.length ? (weekKlaar / week.length) * 100 : 100} kleur="var(--bord)" /></div>
         </div>
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-sm text-muted">Toetsen deze week</p>
-          <p className="mt-1 text-[32px] leading-none font-semibold num" style={{ color: toetsen ? 'var(--rood)' : undefined }}>{toetsen}</p>
+        <div className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
+          <p className="text-sm text-muted">Toetsen<span className="hidden sm:inline"> deze week</span></p>
+          <p className="mt-1 text-[28px] leading-none font-semibold num sm:text-[32px]" style={{ color: toetsen ? 'var(--rood)' : undefined }}>{toetsen}</p>
         </div>
       </div>
 
       <div className="mb-4">
-        <Segment<Filter> className="flex-wrap" label="Toon" waarde={filter} kies={setFilter}
+        <Segment<Filter> scroll label="Toon" waarde={filter} kies={setFilter}
           opties={[{ w: 'alles', label: 'Alles' }, { w: 'toets', label: 'Toetsen' }, { w: 'taak', label: 'Taken' }, { w: 'meebrengen', label: 'Meebrengen' }]} />
       </div>
 

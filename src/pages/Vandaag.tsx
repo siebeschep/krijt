@@ -32,6 +32,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
         const extra = items.filter((i) => i.lesgroep_id === l.lesgroep_id && i.datum === dag)
         const actief = nu === l.lesuur && l.status !== 'vervalt'
         const uitleg = wijzigingTekst(l, pNaam)
+        const labels = l.status !== 'vervalt' ? extra.slice(0, 2) : []
         return (
           <li key={l.sleutel} className={cn('relative flex items-center gap-3 rounded-xl px-3 py-2.5', actief ? 'bg-bord-soft' : l.status === 'vervalt' ? 'bg-rood-soft/40' : 'odd:bg-surface-2/50')}>
             {actief && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-krijt" />}
@@ -43,10 +44,12 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
             <div className="min-w-0 flex-1">
               <p className={cn('truncate font-medium', l.status === 'vervalt' && 'line-through opacity-60')}>{vak?.naam}{actief && <span className="ml-2 text-xs font-semibold text-bord">nu</span>}</p>
               <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
-            </div>
-            <div className="flex shrink-0 gap-1">
-              <LesStatus les={l} />
-              {l.status !== 'vervalt' && extra.slice(0, l.status === 'normaal' ? 2 : 1).map((i) => <TypeLabel key={i.id} type={i.type} />)}
+              {(l.status !== 'normaal' || labels.length > 0) && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <LesStatus les={l} />
+                  {labels.map((i) => <TypeLabel key={i.id} type={i.type} />)}
+                </div>
+              )}
             </div>
           </li>
         )
@@ -200,19 +203,19 @@ export function Vandaag() {
 
       {rol === 'admin' && (
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[['Leerlingen', telRol('leerling')], ['Leerkrachten', telRol('leerkracht')], ['Ouders', telRol('ouder')], ['Klassen', basis.klassen.length]].map(([l, n]) => (
-            <Link key={l} to="/beheer" className="rounded-2xl border border-line bg-surface p-4 hover:border-bord">
+          {[['Leerlingen', telRol('leerling')], ['Leerkrachten', basis.leerkrachten.length], ['Ouders', telRol('ouder')], ['Klassen', basis.klassen.length]].map(([l, n]) => (
+            <Link key={l} to="/beheer" className="flex items-baseline justify-between gap-2 rounded-2xl border border-line bg-surface px-3.5 py-3 hover:border-bord md:block md:p-4">
               <span className="block text-sm text-muted">{l}</span>
-              <span className="mt-1 block text-[32px] leading-none font-semibold num">{n}</span>
+              <span className="block text-2xl leading-none font-semibold num md:mt-1 md:text-[32px]">{n}</span>
             </Link>
           ))}
         </div>
       )}
       {rol === 'admin' && (
         <div className="mb-4 flex flex-wrap gap-2">
-          <Link to="/beheer"><Knop variant="rand">Gebruikers beheren</Knop></Link>
-          <Link to="/beheer#rooster"><Knop variant="rand">Lessenrooster</Knop></Link>
-          <Link to="/agenda"><Knop variant="rand">Roosterwijziging voor vandaag</Knop></Link>
+          {[['/beheer', 'Gebruikers beheren'], ['/beheer#rooster', 'Lessenrooster'], ['/agenda', 'Roosterwijziging']].map(([to, l]) => (
+            <Link key={to} to={to} className="inline-flex h-11 items-center rounded-xl border border-line bg-surface px-4 text-[15px] font-medium hover:bg-surface-2">{l}</Link>
+          ))}
         </div>
       )}
 

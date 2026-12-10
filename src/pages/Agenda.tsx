@@ -30,6 +30,7 @@ export function Agenda() {
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item?: AgendaItem | null; datum?: string; lesgroep?: string; lesuur?: number } | null>(params.get('nieuw') ? {} : null)
+  const [alleWijz, setAlleWijz] = useState(false)
   const [wijzig, setWijzig] = useState<{ datum: string; les?: Les; lesuur?: number } | null>(null)
 
   useEffect(() => {
@@ -109,7 +110,7 @@ export function Agenda() {
                 <Keuze value={klasId} onChange={(e) => setKlasId(e.target.value)} className="!h-10 !w-auto" aria-label="Klas">
                   {basis.klassen.map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}
                 </Keuze>
-                <Link to="/beheer#rooster"><Knop variant="rand"><Settings2 className="size-4" /><span className="hidden sm:inline">Rooster</span></Knop></Link>
+                <Link to="/beheer#rooster" className="rounded-xl"><Knop variant="rand" tabIndex={-1}><Settings2 className="size-4" />Rooster</Knop></Link>
               </>
             )}
             <div className="flex items-center rounded-xl border border-line bg-surface">
@@ -117,11 +118,11 @@ export function Agenda() {
               <button onClick={naarVandaag} className="h-10 px-2 text-sm font-medium">Vandaag</button>
               <IconKnop label="Volgende week" onClick={() => week(1)}><ChevronRight className="size-5" /></IconKnop>
             </div>
-            {beheert && <Knop onClick={() => setForm({})}><CalendarPlus className="size-4" /><span className="hidden sm:inline">Nieuw</span></Knop>}
+            {beheert && <Knop onClick={() => setForm({})}><CalendarPlus className="size-4" />Nieuw</Knop>}
           </>
         }
       />
-      {rol === 'admin' && <p className="-mt-3 mb-4 text-sm text-muted">Klik op een les om ze voor die dag te wijzigen, of op een leeg vak voor een extra les.</p>}
+      {rol === 'admin' && <p className="-mt-3 mb-4 text-sm text-muted">Kies een les om ze voor die dag te wijzigen, of een leeg uur voor een extra les.</p>}
       {(() => {
         const gewijzigd = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
         if (!gewijzigd.length) return null
@@ -129,13 +130,18 @@ export function Agenda() {
           <section aria-label="Roosterwijzigingen deze week" className="mb-4 rounded-2xl border border-oranje/40 bg-[color-mix(in_srgb,var(--krijt)_14%,var(--surface))] px-4 py-3">
             <h2 className="text-sm font-semibold">{gewijzigd.length === 1 ? '1 roosterwijziging' : `${gewijzigd.length} roosterwijzigingen`} deze week</h2>
             <ul className="mt-1 space-y-0.5 text-sm">
-              {gewijzigd.map(({ d, l }) => (
+              {(alleWijz || gewijzigd.length <= 3 ? gewijzigd : gewijzigd.slice(0, 2)).map(({ d, l }) => (
                 <li key={l.sleutel}>
                   <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
                   {wijzigingTekst(l, pNaam) && <span className="text-muted"> – {wijzigingTekst(l, pNaam)}</span>}
                 </li>
               ))}
             </ul>
+            {gewijzigd.length > 3 && (
+              <button type="button" onClick={() => setAlleWijz(!alleWijz)} className="mt-1 min-h-9 text-sm font-semibold text-bord" aria-expanded={alleWijz}>
+                {alleWijz ? 'Minder tonen' : `Toon alle ${gewijzigd.length}`}
+              </button>
+            )}
           </section>
         )
       })()}

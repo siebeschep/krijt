@@ -77,8 +77,8 @@ export function Profiel() {
 
         <Kaart titel="Weergave">
           <Segment label="Weergave" waarde={thema} kies={kiesThema} opties={[{ w: 'systeem', label: 'Automatisch' }, { w: 'licht', label: 'Licht' }, { w: 'donker', label: 'Donker' }]} />
-          <p className="mt-5 mb-2 text-sm font-medium">Sneltoetsen</p>
-          <ul className="space-y-1.5 text-sm">
+          <p className="mt-5 mb-2 hidden text-sm font-medium md:block">Sneltoetsen</p>
+          <ul className="hidden space-y-1.5 text-sm md:block">
             <li className="flex justify-between"><span className="text-muted">Zoeken of springen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl K</kbd></li>
             <li className="flex justify-between"><span className="text-muted">Naar menu-onderdeel</span><kbd className="rounded-md border border-line px-1.5 text-xs">1 – 8</kbd></li>
             <li className="flex justify-between"><span className="text-muted">Bericht versturen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl Enter</kbd></li>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CalendarClock, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
@@ -18,8 +18,8 @@ export function RoosterBeheer() {
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Segment<Deel> className="flex-wrap" label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
+      <div className="mb-4 space-y-2 md:flex md:flex-wrap md:items-center md:gap-2 md:space-y-0">
+        <Segment<Deel> scroll label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren' }]} />
         {deel !== 'uren' && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Klas">
             {basis.klassen.map((k) => (
@@ -49,6 +49,7 @@ function Weekrooster({ klasId }: { klasId: string }) {
   const [bezig, setBezig] = useState(false)
   const [eigenLk, setEigenLk] = useState(false)
   const [gekozen, setGekozen] = useState<string[]>([])
+  const [mDag, setMDag] = useState(() => { const d = new Date().getDay(); return d >= 1 && d <= 5 ? d : 1 })
 
   const groepen = basis.lesgroepen.filter((l) => l.klas_id === klasId)
     .sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
@@ -118,7 +119,41 @@ function Weekrooster({ klasId }: { klasId: string }) {
   if (!groepen.length) return <Kaart><Leeg titel="Deze klas heeft nog geen vakken" tekst="Koppel eerst vakken aan de klas bij Klassen en vakken." /></Kaart>
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_240px]">
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+      {/* Gsm: één dag tegelijk */}
+      <div className="md:hidden">
+        <div role="group" aria-label="Dag" className="mb-2 grid grid-cols-5 gap-1.5">
+          {[1, 2, 3, 4, 5].map((wd) => (
+            <button key={wd} type="button" aria-pressed={mDag === wd} onClick={() => setMDag(wd)} aria-label={DAGEN[wd]}
+              className={cn('min-h-11 rounded-xl border text-sm font-semibold capitalize', mDag === wd ? 'border-bord bg-bord text-bord-ink' : 'border-line bg-surface text-muted')}>
+              {DAGEN[wd].slice(0, 2)}
+            </button>
+          ))}
+        </div>
+        <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+          {uren.map((u) => {
+            const s = op(mDag, u)[0]
+            const vak = s ? basis.vakVan(s.lesgroep_id) : undefined
+            return (
+              <li key={u} className={cn('border-b border-line last:border-0', pauzeVoor(u) && 'border-t-4 border-t-surface-2')}>
+                <button type="button" onClick={() => open(mDag, u)} aria-label={`${DAGEN[mDag]} ${u}e lesuur bewerken`} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2/60">
+                  <span className="w-11 shrink-0 text-right num"><span className="block text-[13px] font-semibold">{LESUREN[u][0]}</span><span className="block text-[11px] text-muted">{u}e</span></span>
+                  {s ? (
+                    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: vak?.kleur }} aria-hidden />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{vak?.naam}</span>
+                        <span className="block truncate text-xs text-muted">{s.lokaal ?? 'geen lokaal'} · {basis.slotLk.get(s.id)?.length ? '* ' : ''}{lkNamen(basis.lkVanSlot(s))}</span>
+                      </span>
+                    </span>
+                  ) : <span className="flex-1 text-sm text-muted">Geen les</span>}
+                  {s ? <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden /> : <Plus className="size-4 shrink-0 text-muted" aria-hidden />}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface md:block">
         <div className="min-w-[640px]">
           <div className="grid grid-cols-[56px_repeat(5,minmax(0,1fr))] border-b border-line">
             <div className="sticky left-0 z-10 bg-surface" />

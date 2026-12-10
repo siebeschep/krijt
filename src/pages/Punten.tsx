@@ -263,7 +263,7 @@ function PuntenIngeven() {
       ) : (
         <>
         <div role="status" aria-live="polite" className={cn('mb-2 min-h-10 rounded-xl px-3 py-2 text-sm', !opslaan ? 'text-muted' : opslaan.soort === 'fout' ? 'bg-rood-soft font-medium text-rood' : opslaan.soort === 'ok' ? 'bg-bord-soft text-bord' : 'text-muted')}>
-          {opslaan?.tekst ?? 'Klik in een vakje om een score in te geven. Verborgen evaluaties zien leerlingen en ouders nog niet.'}
+          {opslaan?.tekst ?? 'Kies een vakje om een score in te geven. Verborgen evaluaties zien leerlingen en ouders nog niet.'}
         </div>
         <div ref={tabel} className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full border-collapse text-sm">
@@ -276,7 +276,7 @@ function PuntenIngeven() {
                     <p className="mt-0.5 text-[11px] text-muted num">/{komma(e.max_score, 1)} · {fmt(e.datum, 'd MMM')}</p>
                     <div className="mt-1.5 flex justify-center gap-1">
                       <button onClick={() => publiceer(e)} className={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold', e.gepubliceerd ? 'bg-bord-soft text-bord' : 'bg-surface-2 text-muted')}
-                        title={e.gepubliceerd ? 'Zichtbaar voor leerlingen – klik om te verbergen' : 'Verborgen – klik om zichtbaar te maken'}>
+                        title={e.gepubliceerd ? 'Zichtbaar voor leerlingen – kies om te verbergen' : 'Verborgen – kies om zichtbaar te maken'}>
                         {e.gepubliceerd ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}{e.gepubliceerd ? 'Zichtbaar' : 'Verborgen'}<span className="sr-only"> voor leerlingen. Klik om te {e.gepubliceerd ? 'verbergen' : 'tonen'}.</span>
                       </button>
                       <button onClick={() => setWis(e)} className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${e.titel} verwijderen`}><Trash2 className="size-3.5" /></button>

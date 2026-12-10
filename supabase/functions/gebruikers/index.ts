@@ -29,8 +29,8 @@ Deno.serve(async (req) => {
     const body = await req.json();
 
     if (body.actie === "maak") {
-      const { email, wachtwoord, voornaam, achternaam, rol, klas_id, kinderen } = body;
-      if (!email || !voornaam || !achternaam) return json({ error: "Naam en e-mailadres zijn verplicht" }, 400);
+      const { email, wachtwoord, voornaam, achternaam, rol, klas_id, kinderen, leerkracht_id } = body;
+      if (!email || !voornaam) return json({ error: "Voornaam en e-mailadres zijn verplicht" }, 400);
       if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
       if (!ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
       if (!wachtwoord || String(wachtwoord).length < 8) return json({ error: "Wachtwoord: minstens 8 tekens" }, 400);
@@ -38,18 +38,22 @@ Deno.serve(async (req) => {
         email: String(email).trim().toLowerCase(),
         password: wachtwoord,
         email_confirm: true,
-        user_metadata: { voornaam, achternaam },
+        user_metadata: { voornaam, achternaam: achternaam ?? "" },
         app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "" },
       });
       if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres bestaat al" : error.message }, 400);
       if (rol === "ouder" && Array.isArray(kinderen) && kinderen.length) {
         await admin.from("ouder_kind").insert(kinderen.map((k: string) => ({ ouder_id: data.user!.id, kind_id: k })));
       }
+      if (rol === "leerkracht" && leerkracht_id) {
+        const { error: kErr } = await admin.rpc("koppel_account_aan_leerkracht", { p_profiel: data.user!.id, p_lk: leerkracht_id });
+        if (kErr) return json({ id: data.user!.id, waarschuwing: `Account gemaakt, maar koppelen aan de leerkracht lukte niet: ${kErr.message}` });
+      }
       return json({ id: data.user!.id });
     }
 
     if (body.actie === "wijzig") {
-      const { id, voornaam, achternaam, rol, klas_id, wachtwoord, kinderen, email } = body;
+      const { id, voornaam, achternaam, rol, klas_id, wachtwoord, kinderen, email, leerkracht_id } = body;
       if (!id) return json({ error: "Geen gebruiker gekozen" }, 400);
       if (rol && !ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
       if (id === auth.user.id && rol && rol !== "admin") return json({ error: "Je kan je eigen directierol niet afnemen" }, 400);
@@ -57,10 +61,8 @@ Deno.serve(async (req) => {
       if (voornaam) upd.voornaam = voornaam;
       if (achternaam) upd.achternaam = achternaam;
       if (rol) { upd.rol = rol; upd.klas_id = rol === "leerling" ? (klas_id || null) : null; }
-      if (Object.keys(upd).length) {
-        const { error } = await admin.from("profielen").update(upd).eq("id", id);
-        if (error) return json({ error: error.message }, 400);
-      }
+      const { data: bestaand } = await admin.from("profielen").select("id").eq("id", id).maybeSingle();
+      if (!bestaand && !(rol && voornaam)) return json({ error: "Kies een rol en vul de naam in" }, 400);
       const attrs: Record<string, unknown> = {};
       if (rol) attrs.app_metadata = { rol, klas_id: (upd.klas_id as string) ?? "" };
       if (wachtwoord) {
@@ -75,6 +77,17 @@ Deno.serve(async (req) => {
       if (Object.keys(attrs).length) {
         const { error } = await admin.auth.admin.updateUserById(id, attrs);
         if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres is al in gebruik" : error.message }, 400);
+      }
+      if (!bestaand) {
+        const { error } = await admin.from("profielen").insert({ id, achternaam: "", ...upd });
+        if (error) return json({ error: error.message }, 400);
+      } else if (Object.keys(upd).length) {
+        const { error } = await admin.from("profielen").update(upd).eq("id", id);
+        if (error) return json({ error: error.message }, 400);
+      }
+      if (leerkracht_id && (rol ?? "leerkracht") === "leerkracht") {
+        const { error } = await admin.rpc("koppel_account_aan_leerkracht", { p_profiel: id, p_lk: leerkracht_id });
+        if (error) return json({ error: error.message }, 400);
       }
       if (Array.isArray(kinderen)) {
         await admin.from("ouder_kind").delete().eq("ouder_id", id);
@@ -94,7 +107,13 @@ Deno.serve(async (req) => {
     if (body.actie === "emails") {
       const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
       if (error) return json({ error: error.message }, 400);
-      return json({ emails: Object.fromEntries(data.users.map((u) => [u.id, u.email])) });
+      return json({
+        emails: Object.fromEntries(data.users.map((u) => [u.id, u.email])),
+        accounts: data.users.map((u) => ({
+          id: u.id, email: u.email, aangemaakt: u.created_at,
+          voornaam: u.user_metadata?.voornaam ?? "", achternaam: u.user_metadata?.achternaam ?? "",
+        })),
+      });
     }
 
     return json({ error: "Onbekende actie" }, 400);

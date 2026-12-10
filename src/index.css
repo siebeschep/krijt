@@ -56,9 +56,10 @@
 }
 
 html, body, #root { min-height: 100%; }
+/* body = kleur van de bovenbalk: iOS kleurt de statusbalk van de app op het beginscherm met de achtergrond van body. */
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -67,14 +68,18 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 @layer base { * { min-width: 0; } }
+#root { min-height: 100dvh; background: var(--bg); }
 .num { font-variant-numeric: tabular-nums; }
 button, a, input, select, textarea { outline-color: var(--bord); }
 :focus-visible { outline: 3px solid var(--bord); outline-offset: 2px; }
 .sr-only-focus:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 input, select, textarea { font-size: 16px; }
 @media (min-width: 768px) { input, select, textarea { font-size: 15px; } }
-.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-.pt-safe { padding-top: env(safe-area-inset-top); }
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
+.pb-safe { padding-bottom: var(--safe-b); }
+.pt-safe { padding-top: var(--safe-t); }
+/* Netlify-badge (als die aanstaat) boven het menu onderaan houden i.p.v. erover. */
+@media (max-width: 767.98px) { #nl-badge-frame { bottom: calc(4rem + var(--safe-b) + 4px) !important; } }
 .scroll-x { overflow-x: auto; scrollbar-width: none; }
 .scroll-x::-webkit-scrollbar { display: none; }
 .prose-krijt h2 { font-weight: 600; font-size: 1rem; margin: 1rem 0 .35rem; }

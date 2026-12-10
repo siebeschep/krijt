@@ -139,17 +139,21 @@ export function Laden({ regels = 3 }: { regels?: number }) {
   )
 }
 
-export function Segment<const T extends string>({ opties, waarde, kies, className, label }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string; label?: string }) {
-  return (
-    <div role="group" aria-label={label} className={cn('inline-flex rounded-xl bg-surface-2 p-1', className)}>
+/** Keuzeknoppen. Met `scroll` blijven ze op één rij en schuif je opzij op een smal scherm. */
+export function Segment<const T extends string>({ opties, waarde, kies, className, label, scroll }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string; label?: string; scroll?: boolean }) {
+  const groep = (
+    <div role="group" aria-label={label} className={cn('inline-flex rounded-xl bg-surface-2 p-1', !scroll && className)}>
       {opties.map((o) => (
-        <button key={o.w} type="button" aria-pressed={waarde === o.w} onClick={() => kies(o.w)}
-          className={cn('min-h-9 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap', waarde === o.w ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
+        <button key={o.w} type="button" aria-pressed={waarde === o.w}
+          onClick={(e) => { kies(o.w); if (scroll) e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }) }}
+          className={cn('min-h-9 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors whitespace-nowrap', waarde === o.w ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
           {o.label}
         </button>
       ))}
     </div>
   )
+  if (!scroll) return groep
+  return <div className={cn('scroll-x -mx-4 px-4 md:mx-0 md:px-0', className)}>{groep}</div>
 }
 
 /* ───────── Formulieren ───────── */
@@ -212,7 +216,7 @@ export function Venster({ open, sluit, titel, children, voet, breed }: { open: b
           <IconKnop label="Sluiten" data-sluit onClick={sluit} className="-mr-2"><X className="size-5" /></IconKnop>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {voet && <div className="flex justify-end gap-2 border-t border-line px-5 py-3 pb-safe">{voet}</div>}
+        {voet && <div className="flex justify-end gap-2 border-t border-line px-5 pt-3 pb-[max(0.75rem,var(--safe-b))]">{voet}</div>}
       </div>
     </div>
   )
@@ -232,7 +236,7 @@ export function MeldProvider({ children }: { children: ReactNode }) {
   return (
     <MeldCtx.Provider value={meld}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(var(--onderrand, 0px) + 5.5rem)' }} aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+var(--safe-b))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6" aria-live="polite">
         {lijst.map((m) => (
           <div key={m.id} role={m.fout ? 'alert' : 'status'} className={cn('opkomen pointer-events-auto rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg', m.fout ? 'bg-rood text-white' : 'bg-ink text-bg')}>
             {m.tekst}

@@ -55,30 +55,6 @@ function Badge({ n }: { n: number }) {
   return <span className="ml-auto min-w-5 rounded-full bg-rood px-1.5 text-center text-[11px] leading-5 font-semibold text-white num">{n > 99 ? '99+' : n}<span className="sr-only"> ongelezen</span></span>
 }
 
-/** Hoogte van een overlay van de hosting (bv. Netlify-badge) onderaan het scherm, zodat de navigatie erboven blijft. */
-function useOnderrand() {
-  const [h, setH] = useState(0)
-  useEffect(() => {
-    const meet = () => {
-      let max = 0
-      for (const el of document.querySelectorAll<HTMLElement>('body > iframe, body > [id*="badge"]')) {
-        const r = el.getBoundingClientRect()
-        const s = getComputedStyle(el)
-        if (s.position === 'fixed' && s.display !== 'none' && s.visibility !== 'hidden' && r.height > 0 && r.height < 160 && window.innerHeight - r.bottom < 24) max = Math.max(max, window.innerHeight - r.top)
-      }
-      setH((v) => (v === max ? v : max))
-    }
-    meet()
-    const mo = new MutationObserver(meet)
-    mo.observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['style', 'class'] })
-    window.addEventListener('resize', meet)
-    const t = setInterval(meet, 2000)
-    return () => { mo.disconnect(); window.removeEventListener('resize', meet); clearInterval(t) }
-  }, [])
-  useEffect(() => { document.documentElement.style.setProperty('--onderrand', `${h}px`) }, [h])
-  return h
-}
-
 const TITELS: [RegExp, string][] = [
   [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/punten/, 'Punten'], [/^\/berichten/, 'Berichten'],
   [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
@@ -112,7 +88,6 @@ export function Layout() {
     const t = TITELS.find(([r]) => r.test(loc.pathname))?.[1]
     document.title = t ? `${t} · Krijt` : 'Krijt'
   }, [loc.pathname])
-  const onderrand = useOnderrand()
 
   const klas = basis.klas.get((doel ?? ik).klas_id ?? '')
   const afmelden = () => {
@@ -123,7 +98,7 @@ export function Layout() {
   const meerActief = !ONDERAAN.some(isOnderaan)
 
   return (
-    <div className="min-h-dvh md:pl-64">
+    <div className="min-h-dvh bg-bg md:pl-64">
       <a href="#inhoud" className="sr-only-focus fixed top-2 left-2 z-[70] rounded-xl bg-bord px-4 py-2 font-medium text-bord-ink">Naar de inhoud</a>
       {/* Zijbalk (laptop) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface md:flex">
@@ -171,7 +146,7 @@ export function Layout() {
         {rol === 'ouder' && <div className="px-4 pb-2.5"><KindKiezer /></div>}
       </header>
 
-      <main id="inhoud" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 md:px-8 md:pt-8 md:pb-12 focus:outline-none" style={{ paddingBottom: `calc(7rem + ${onderrand}px)` }}>
+      <main id="inhoud" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 pb-[calc(6.5rem+var(--safe-b))] md:px-8 md:pt-8 md:pb-12 focus:outline-none">
         {DEMO && (
           <p className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted">
             <FlaskConical className="size-4 shrink-0 text-bord" aria-hidden />
@@ -182,7 +157,7 @@ export function Layout() {
       </main>
 
       {/* Onderbalk (gsm) */}
-      <nav className="pb-safe fixed inset-x-0 z-30 border-t border-line bg-surface md:hidden" style={{ bottom: onderrand }} aria-label="Snelmenu">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface md:hidden" aria-label="Snelmenu">
         <div className="grid grid-cols-5">
           {items.filter((n) => ONDERAAN.includes(n.pad)).map((n) => (
             <NavLink key={n.pad} to={n.pad} end={n.pad === '/'}

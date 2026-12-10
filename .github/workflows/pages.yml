@@ -1,0 +1,42 @@
+# Bouwt de echte Krijt-app bij elke wijziging op main en zet ze gratis online op GitHub Pages:
+# https://siebeschep.github.io/krijt/  (de site komt uit de branch gh-pages)
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  online:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_BASE: /krijt/
+          VITE_DEMO: '0'
+          # Publieke (publishable) sleutel: mag in de code staan, de database is beveiligd met RLS.
+          VITE_SUPABASE_URL: https://ylqivmrhqqooypvlcocz.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_gZXXRA6OtMO9Ikr1QW7BdQ_WT4XSnKm
+      # Elke pagina (bv. /krijt/agenda) moet de app laden, ook bij vernieuwen.
+      - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          force_orphan: true
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
