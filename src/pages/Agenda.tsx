@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
 import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
@@ -46,21 +46,31 @@ export function Agenda() {
   const minuten = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
   const overlaptUur = (x: { begin_tijd: string; eind_tijd: string }, u: number) => !!LESUREN[u] && minuten(x.begin_tijd) < minuten(LESUREN[u][1]) && minuten(x.eind_tijd) > minuten(LESUREN[u][0])
   const eersteUur = (x: { begin_tijd: string; eind_tijd: string }) => uren.find((u) => overlaptUur(x, u))
-  const examenTegel = (d: string, u: number) => {
+  const laatsteUur = (x: { begin_tijd: string; eind_tijd: string }) => [...uren].reverse().find((u) => overlaptUur(x, u))
+  const examensOp = (d: string) => {
     const { examens, toezichten } = examenOp(d)
-    const lijst = [...examens.map((e) => ({ id: e.id, x: e, titel: `Examen ${basis.vakVan(e.lesgroep_id)?.naam ?? ''}`, klas: rol === 'leerkracht' ? basis.klas.get(basis.lesgroep.get(e.lesgroep_id)?.klas_id ?? '')?.naam : undefined, kleur: basis.vakVan(e.lesgroep_id)?.kleur ?? 'var(--ink)' })),
-      ...toezichten.map((t) => ({ id: t.id, x: t, titel: 'Toezicht', klas: undefined, kleur: 'var(--ink)' }))].filter((e) => overlaptUur(e.x, u))
-    return lijst.map(({ id, x, titel, klas, kleur }) => {
-      const eerste = eersteUur(x) === u
-      return (
-        <Link key={id} to="/examens" className="mb-1 block rounded-xl border-2 px-2 py-1.5 last:mb-0 hover:shadow-sm" style={{ borderColor: kleur, background: `color-mix(in srgb, ${kleur} ${eerste ? 16 : 8}%, var(--surface))` }}
-          aria-label={`${titel}${klas ? ` ${klas}` : ''}, ${uurTekst(x)}${x.lokaal ? `, lokaal ${x.lokaal}` : ''}`}>
-          <p className="truncate text-[13px] leading-tight font-semibold" style={{ color: kleur }}>{eerste ? titel : `${titel} (vervolg)`}{klas ? <span className="font-normal text-muted"> · {klas}</span> : null}</p>
-          {eerste && <p className="truncate text-xs text-muted num">{uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}</p>}
-        </Link>
-      )
-    })
+    return [...examens.map((e) => ({ id: e.id, x: e, titel: `Examen ${basis.vakVan(e.lesgroep_id)?.naam ?? ''}`, klas: rol === 'leerkracht' ? basis.klas.get(basis.lesgroep.get(e.lesgroep_id)?.klas_id ?? '')?.naam : undefined, kleur: basis.vakVan(e.lesgroep_id)?.kleur ?? 'var(--ink)' })),
+      ...toezichten.map((t) => ({ id: t.id, x: t, titel: 'Toezicht', klas: undefined as string | undefined, kleur: 'var(--ink)' }))]
   }
+  /** Lesuur valt (deels) onder een examen of toezicht → geen extra les inplannen door erop te klikken */
+  const examenInUur = (d: string, u: number) => examensOp(d).some((e) => overlaptUur(e.x, u))
+  /** Eén tegel per examen, van het eerste tot het laatste lesuur dat het raakt (over de pauze heen) */
+  const examenTegel = (d: string, u: number, lijst = false) =>
+    examensOp(d).filter((e) => eersteUur(e.x) === u).map(({ id, x, titel, klas, kleur }) => {
+      const tot = laatsteUur(x) ?? u
+      const inhoud = (
+        <>
+          <p className="truncate text-[13px] leading-tight font-semibold" style={{ color: kleur }}>{titel}{klas ? <span className="font-normal text-muted"> · {klas}</span> : null}</p>
+          <p className="truncate text-xs text-muted num">{uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}</p>
+        </>
+      )
+      const props = {
+        to: '/examens', style: { borderColor: kleur, background: `color-mix(in srgb, ${kleur} 16%, var(--surface))` },
+        'aria-label': `${titel}${klas ? ` ${klas}` : ''}, ${uurTekst(x)}${x.lokaal ? `, lokaal ${x.lokaal}` : ''}`,
+      }
+      if (lijst || tot === u) return <Link key={id} {...props} className="mb-1 block rounded-xl border-2 px-2 py-1.5 last:mb-0 hover:shadow-sm">{inhoud}</Link>
+      return <SpanTegel key={id} van={`${d}|${u}`} tot={`${d}|${tot}`} {...props}>{inhoud}</SpanTegel>
+    })
   const ExamenPillen = ({ d, groot, enkelBuiten }: { d: string; groot?: boolean; enkelBuiten?: boolean }) => {
     const alles = examenOp(d)
     // Op de computer staan ze in het rooster; hier enkel wat buiten de lesuren valt
@@ -265,9 +275,10 @@ export function Agenda() {
             {dagen.map((d) => {
               const ll = lesOp(d, u)
               const ex = examenTegel(d, u)
+              const exBezet = examenInUur(d, u)
               return (
-                <div key={d} onClick={() => !ll.length && !ex.length && beheert && klikLes(d, undefined, u)}
-                  className={cn('relative min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && 'cursor-pointer hover:bg-surface-2/60')}>
+                <div key={d} data-cel={`${d}|${u}`} onClick={() => !ll.length && !exBezet && beheert && klikLes(d, undefined, u)}
+                  className={cn('relative min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ex}
                   {ll.map((l) => (
@@ -319,13 +330,16 @@ export function Agenda() {
                 </button>
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                {uren.filter((u) => examenTegel(d, u).length).map((u) => (
-                  <div key={`ex${u}`} className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
-                    <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{LESUREN[u]?.[0]}</p><p className="text-[11px] text-muted">{u}e</p></div>
-                    <div className="min-w-0 flex-1">{examenTegel(d, u)}</div>
-                  </div>
-                ))}
-                {!dagLessen.length && !uren.some((u) => examenTegel(d, u).length) && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
+                {uren.filter((u) => examenTegel(d, u, true).length).map((u) => {
+                  const tot = Math.max(...examensOp(d).filter((e) => eersteUur(e.x) === u).map((e) => laatsteUur(e.x) ?? u))
+                  return (
+                    <div key={`ex${u}`} className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
+                      <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{LESUREN[u]?.[0]}</p><p className="text-[11px] text-muted">{tot > u ? `${u}e–${tot}e` : `${u}e`}</p></div>
+                      <div className="min-w-0 flex-1">{examenTegel(d, u, true)}</div>
+                    </div>
+                  )
+                })}
+                {!dagLessen.length && !uren.some((u) => examenTegel(d, u, true).length) && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
                   {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} nu={d === vandaag() && nu && 'pauzeNa' in nu && p.begin <= nu.tijd && nu.tijd < p.einde ? nu.tijd : undefined} className="border-b border-line" />)}
@@ -364,5 +378,27 @@ export function Agenda() {
           nieuwItem={(lg, d) => { const w = wijzig; setWijzig(null); setForm({ datum: d, lesgroep: lg, lesuur: w?.les?.lesuur ?? w?.lesuur }) }} />
       )}
     </>
+  )
+}
+
+/** Tegel die zich uitstrekt van de cel `van` tot en met de cel `tot` (over pauzes heen). */
+function SpanTegel({ van, tot, to, style, children, ...rest }: { van: string; tot: string; to: string; style: CSSProperties; children: ReactNode; 'aria-label': string }) {
+  const ref = useRef<HTMLAnchorElement>(null)
+  const [hoogte, setHoogte] = useState<number>()
+  useLayoutEffect(() => {
+    const a = document.querySelector<HTMLElement>(`[data-cel="${van}"]`)
+    const b = document.querySelector<HTMLElement>(`[data-cel="${tot}"]`)
+    if (!a || !b) return
+    const meet = () => setHoogte(b.getBoundingClientRect().bottom - a.getBoundingClientRect().top - 12)
+    meet()
+    const ro = new ResizeObserver(meet)
+    ro.observe(a); ro.observe(b)
+    return () => ro.disconnect()
+  }, [van, tot])
+  return (
+    <Link ref={ref} to={to} {...rest} style={{ ...style, height: hoogte }}
+      className="absolute inset-x-1.5 top-1.5 z-[5] block rounded-xl border-2 px-2 py-1.5 hover:shadow-sm">
+      {children}
+    </Link>
   )
 }
