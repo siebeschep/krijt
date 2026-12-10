@@ -1,5 +1,6 @@
-import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { schoonGebruikersnaam } from './components/Gebruikersnaam'
 import { MijProvider, useMij, useSessie } from './lib/data'
 import { supabase } from './lib/supabase'
 import type { Rol } from './lib/types'
@@ -39,7 +40,12 @@ function GeenToegang() {
 }
 
 /** Bij de eerste aanmelding (of na een nieuw startwachtwoord) kiest iedereen eerst een eigen wachtwoord. */
-function EigenWachtwoord({ voornaam }: { voornaam?: string }) {
+function EigenWachtwoord({ voornaam, uid }: { voornaam?: string; uid: string }) {
+  const [gnaam, setGnaam] = useState<string | null>(null)
+  const [oudeNaam, setOudeNaam] = useState('')
+  useEffect(() => {
+    supabase.from('gebruikersnamen').select('naam').eq('profiel_id', uid).maybeSingle().then(({ data }) => { setOudeNaam(data?.naam ?? ''); setGnaam((g) => g ?? data?.naam ?? '') })
+  }, [uid])
   const [ww, setWw] = useState('')
   const [ww2, setWw2] = useState('')
   const [fout, setFout] = useState('')
@@ -49,6 +55,10 @@ function EigenWachtwoord({ voornaam }: { voornaam?: string }) {
     if (ww.length < 8) return setFout('Kies minstens 8 tekens.')
     if (ww !== ww2) return setFout('De twee wachtwoorden zijn niet gelijk.')
     setFout(''); setBezig(true)
+    if (gnaam && gnaam !== oudeNaam) {
+      const { error } = await supabase.rpc('zet_gebruikersnaam', { p_naam: gnaam })
+      if (error) { setBezig(false); return setFout(error.message) }
+    }
     const { error } = await supabase.auth.updateUser({ password: ww, data: { nieuw_wachtwoord: false } })
     setBezig(false)
     if (error) setFout(/same|different/i.test(error.message) ? 'Kies een ander wachtwoord dan je startwachtwoord.' : error.message)
@@ -62,6 +72,9 @@ function EigenWachtwoord({ voornaam }: { voornaam?: string }) {
         <div className="space-y-4">
           <Veld label="Nieuw wachtwoord" hint="Minstens 8 tekens."><Invoer type="password" autoComplete="new-password" value={ww} onChange={(e) => setWw(e.target.value)} autoFocus /></Veld>
           <Veld label="Herhaal je wachtwoord" fout={fout || undefined}><Invoer type="password" autoComplete="new-password" value={ww2} onChange={(e) => setWw2(e.target.value)} /></Veld>
+          <Veld label="Gebruikersnaam (mag je zelf kiezen)" hint="Om voortaan aan te melden zonder e-mailadres. Kleine letters, cijfers, punt, - of _.">
+            <Invoer value={gnaam ?? ''} onChange={(e) => setGnaam(schoonGebruikersnaam(e.target.value))} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={30} placeholder="bv. an.desmet" />
+          </Veld>
         </div>
         <Knop type="submit" bezig={bezig} className="mt-5 w-full">Wachtwoord opslaan</Knop>
         <button type="button" onClick={() => supabase.auth.signOut()} className="mt-3 min-h-11 w-full text-sm font-medium text-muted hover:text-ink">Afmelden</button>
@@ -79,7 +92,7 @@ export default function App() {
   const sessie = useSessie()
   if (sessie === undefined) return <Splash />
   if (!sessie) return <Login />
-  if (sessie.user.user_metadata?.nieuw_wachtwoord === true) return <EigenWachtwoord voornaam={sessie.user.user_metadata?.voornaam} />
+  if (sessie.user.user_metadata?.nieuw_wachtwoord === true) return <EigenWachtwoord voornaam={sessie.user.user_metadata?.voornaam} uid={sessie.user.id} />
   return (
     <MijProvider uid={sessie.user.id} laden={<Splash />} geenProfiel={<GeenToegang />}>
       <Routes>

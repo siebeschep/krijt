@@ -169,11 +169,13 @@ export function Veld({ label, hint, fout, children, className, verplicht }: { la
         'aria-invalid': fout ? true : undefined,
         'aria-describedby': [foutId, hintId].filter(Boolean).join(' ') || undefined,
         'aria-required': verplicht || undefined,
+        // De naam van het veld is enkel het label; de hint is de beschrijving
+        'aria-labelledby': (kind.props as Record<string, unknown>)['aria-label'] || (typeof kind.type === 'string' && !['input', 'select', 'textarea'].includes(kind.type)) ? undefined : `${id}-label`,
       })
     : kind
   return (
     <label className={cn('block', className)}>
-      <span className="mb-1.5 block text-sm font-medium">{label}{verplicht && <span className="text-rood" aria-hidden> *</span>}</span>
+      <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium">{label}{verplicht && <span className="text-rood" aria-hidden> *</span>}</span>
       {veld}
       {fout && <span id={foutId} className="mt-1 block text-sm font-medium text-rood">{fout}</span>}
       {hint && <span id={hintId} className="mt-1 block text-xs text-muted">{hint}</span>}

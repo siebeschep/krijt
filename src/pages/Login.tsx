@@ -59,7 +59,25 @@ export function Login() {
     e?.preventDefault()
     setFout('')
     setBezig(demo ?? 'form')
-    const { error } = await supabase.auth.signInWithPassword({ email: (demo ?? email).trim(), password: demo ? DEMO_WACHTWOORD : ww })
+    const wie = (demo ?? email).trim()
+    if (!demo && !wie.includes('@')) {
+      // Aanmelden met een gebruikersnaam
+      try {
+        const { data, error } = await supabase.functions.invoke('aanmelden', { body: { gebruikersnaam: wie, wachtwoord: ww } })
+        const r = data as { access_token?: string; refresh_token?: string; error?: string } | null
+        if (r?.access_token && r.refresh_token) {
+          const { error: sErr } = await supabase.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token })
+          if (sErr) setFout(vertaalFout(sErr.message))
+        } else {
+          let bericht = r?.error
+          if (!bericht && error && 'context' in error) { try { bericht = (await (error as { context: Response }).context.json()).error } catch { /* */ } }
+          setFout(bericht ?? 'Gebruikersnaam of wachtwoord klopt niet.')
+        }
+      } catch { setFout('Aanmelden lukte niet. Controleer je internetverbinding.') }
+      setBezig(null)
+      return
+    }
+    const { error } = await supabase.auth.signInWithPassword({ email: wie, password: demo ? DEMO_WACHTWOORD : ww })
     if (error) setFout(vertaalFout(error.message))
     setBezig(null)
   }
@@ -82,8 +100,8 @@ export function Login() {
           {afgemeld && <p role="status" className="mt-4 rounded-xl bg-bord-soft px-3 py-2 text-sm text-bord">Je bent afgemeld. Op een gedeelde computer sluit je best ook de browser.</p>}
 
           <form onSubmit={aanmelden} className="mt-7 space-y-4">
-            <Veld label="E-mailadres">
-              <Invoer type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="naam@school.be" />
+            <Veld label="E-mailadres of gebruikersnaam">
+              <Invoer type="text" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="naam@school.be of je gebruikersnaam" />
             </Veld>
             <Veld label="Wachtwoord">
               <Invoer type="password" autoComplete="current-password" value={ww} onChange={(e) => setWw(e.target.value)} required />

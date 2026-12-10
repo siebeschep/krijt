@@ -9,6 +9,7 @@ import { RoosterBeheer } from './RoosterBeheer'
 import { LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
 import { OnderwerpOverzicht } from '../components/OnderwerpOverzicht'
+import { schoonGebruikersnaam } from '../components/Gebruikersnaam'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
 async function gebruikersApi(body: Record<string, unknown>) {
@@ -45,7 +46,7 @@ export function Beheer() {
 }
 
 /* ───────── Gebruikers ───────── */
-type Account = { id: string; email: string; aangemaakt: string; voornaam: string; achternaam: string; heeftRol?: boolean; startwachtwoord?: boolean }
+type Account = { id: string; email: string; gebruikersnaam?: string; aangemaakt: string; voornaam: string; achternaam: string; heeftRol?: boolean; startwachtwoord?: boolean }
 type Doel = { soort: 'nieuw' } | { soort: 'bewerk'; p: Profiel } | { soort: 'rol'; a: Account }
 
 function Gebruikers() {
@@ -53,8 +54,9 @@ function Gebruikers() {
   const [zoek, setZoek] = useState('')
   const [rol, setRol] = useState<'alle' | Rol>('alle')
   const [doel, setDoel] = useState<Doel | null>(null)
-  const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as { emails: Record<string, string>; accounts?: Account[] }, staleTime: 60_000 })
+  const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as { emails: Record<string, string>; gebruikersnamen?: Record<string, string>; accounts?: Account[] }, staleTime: 60_000 })
   const emails = accounts.data?.emails
+  const gnamen = accounts.data?.gebruikersnamen
   const kinderen = useQuery({ queryKey: ['ouder_kind_alle'], queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[] })
   const zonderRol = basis.profielen.length ? (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id)) : []
   const startww = new Set((accounts.data?.accounts ?? []).filter((a) => a.startwachtwoord).map((a) => a.id))
@@ -62,8 +64,8 @@ function Gebruikers() {
   const lijst = useMemo(() => {
     const t = zoek.trim().toLowerCase()
     return basis.profielen.filter((p) => (rol === 'alle' || p.rol === rol) &&
-      (!t || `${naam(p)} ${emails?.[p.id] ?? ''} ${basis.klas.get(p.klas_id ?? '')?.naam ?? ''}`.toLowerCase().includes(t)))
-  }, [basis, zoek, rol, emails])
+      (!t || `${naam(p)} ${emails?.[p.id] ?? ''} ${gnamen?.[p.id] ?? ''} ${basis.klas.get(p.klas_id ?? '')?.naam ?? ''}`.toLowerCase().includes(t)))
+  }, [basis, zoek, rol, emails, gnamen])
   const kidsVan = (id: string) => (kinderen.data ?? []).filter((k) => k.ouder_id === id).map((k) => k.kind_id)
 
   return (
@@ -71,7 +73,7 @@ function Gebruikers() {
       <div className="mb-3 flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Invoer value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Zoek naam, e-mail of klas" aria-label="Gebruikers zoeken" className="pl-9" />
+          <Invoer value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder="Zoek naam, e-mail, gebruikersnaam of klas" aria-label="Gebruikers zoeken" className="pl-9" />
         </div>
         <Knop onClick={() => setDoel({ soort: 'nieuw' })} className="shrink-0"><UserPlus className="size-4" />Nieuw</Knop>
       </div>
@@ -86,7 +88,7 @@ function Gebruikers() {
               <li key={a.id} className="flex items-center gap-3 py-2">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{`${a.voornaam} ${a.achternaam}`.trim() || a.email}</span>
-                  <span className="block truncate text-xs text-muted">{a.email}</span>
+                  <span className="block truncate text-xs text-muted">{a.email || (a.gebruikersnaam && `@${a.gebruikersnaam}`)}</span>
                 </span>
                 <Knop klein onClick={() => setDoel({ soort: 'rol', a })}>Rol geven</Knop>
               </li>
@@ -105,7 +107,7 @@ function Gebruikers() {
                 <Avatar p={p} klein />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2"><span className="truncate font-medium">{naam(p)}</span>{startww.has(p.id) && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-semibold text-muted" title="Heeft nog geen eigen wachtwoord gekozen">Startwachtwoord</span>}</span>
-                  <span className="block truncate text-xs text-muted">{[ROL_LABEL[p.rol], extra, emails?.[p.id]].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-xs text-muted">{[ROL_LABEL[p.rol], extra, emails?.[p.id], gnamen?.[p.id] && `@${gnamen[p.id]}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
               </button>
@@ -118,6 +120,7 @@ function Gebruikers() {
 
       <GebruikerFormulier doel={doel} sluit={() => setDoel(null)}
         email={doel?.soort === 'bewerk' ? emails?.[doel.p.id] : doel?.soort === 'rol' ? doel.a.email : undefined}
+        gebruikersnaam={doel?.soort === 'bewerk' ? gnamen?.[doel.p.id] : doel?.soort === 'rol' ? doel.a.gebruikersnaam : undefined}
         kinderen={doel?.soort === 'bewerk' ? kidsVan(doel.p.id) : []} />
     </>
   )
@@ -125,18 +128,18 @@ function Gebruikers() {
 
 const normNaam = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ')
 
-function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | null; sluit: () => void; email?: string; kinderen: string[] }) {
+function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { doel: Doel | null; sluit: () => void; email?: string; gebruikersnaam?: string; kinderen: string[] }) {
   const { basis, ik } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
   const profiel = doel?.soort === 'bewerk' ? doel.p : null
-  const [f, setF] = useState({ voornaam: '', achternaam: '', email: '', rol: 'leerling' as Rol, klas_id: '', wachtwoord: '', kinderen: [] as string[] })
+  const [f, setF] = useState({ voornaam: '', achternaam: '', email: '', gebruikersnaam: '', rol: 'leerling' as Rol, klas_id: '', wachtwoord: '', kinderen: [] as string[] })
   const [lk, setLk] = useState('')
   const [lkHand, setLkHand] = useState(false)
   const [bezig, setBezig] = useState(false)
   const [kindZoek, setKindZoek] = useState('')
   const [wis, setWis] = useState(false)
-  const [gemaakt, setGemaakt] = useState<{ naam: string; email: string; ww: string } | null>(null)
+  const [gemaakt, setGemaakt] = useState<{ naam: string; email: string; gebruikersnaam: string; ww: string } | null>(null)
 
   const huidigLk = profiel ? basis.mijnLk(profiel.id)?.id ?? '' : ''
   const vrijeLk = basis.leerkrachten.filter((k) => !k.profiel_id || k.id === huidigLk)
@@ -146,11 +149,11 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
     setKindZoek(''); setWis(false); setLkHand(false)
     if (doel.soort === 'bewerk') {
       const p = doel.p
-      setF({ voornaam: p.voornaam, achternaam: p.achternaam, email: email ?? '', rol: p.rol, klas_id: p.klas_id ?? '', wachtwoord: '', kinderen })
+      setF({ voornaam: p.voornaam, achternaam: p.achternaam, email: email ?? '', gebruikersnaam: gebruikersnaam ?? '', rol: p.rol, klas_id: p.klas_id ?? '', wachtwoord: '', kinderen })
       setLk(basis.mijnLk(p.id)?.id ?? '')
     } else {
       const a = doel.soort === 'rol' ? doel.a : null
-      setF({ voornaam: a?.voornaam ?? '', achternaam: a?.achternaam ?? '', email: a?.email ?? '', rol: 'leerling', klas_id: basis.klassen[0]?.id ?? '', wachtwoord: doel.soort === 'nieuw' ? wachtwoordVoorstel() : '', kinderen: [] })
+      setF({ voornaam: a?.voornaam ?? '', achternaam: a?.achternaam ?? '', email: a?.email ?? '', gebruikersnaam: a?.gebruikersnaam ?? '', rol: 'leerling', klas_id: basis.klassen[0]?.id ?? '', wachtwoord: doel.soort === 'nieuw' ? wachtwoordVoorstel() : '', kinderen: [] })
       setLk('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,15 +184,16 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
   const bewaar = async () => {
     if (!doel) return
     if (!f.voornaam.trim()) return meld('Vul een voornaam in.', true)
+    if (doel.soort === 'nieuw' && !f.email.trim() && !f.gebruikersnaam.trim()) return meld('Vul een e-mailadres of een gebruikersnaam in.', true)
     setBezig(true)
     try {
       if (doel.soort === 'nieuw') {
-        const r = await gebruikersApi({ actie: 'maak', ...f, leerkracht_id: lkId })
+        const r = await gebruikersApi({ actie: 'maak', ...f, email: f.email.trim() || undefined, gebruikersnaam: f.gebruikersnaam.trim() || undefined, leerkracht_id: lkId })
         if (r?.waarschuwing) meld(r.waarschuwing, true)
-        setGemaakt({ naam: `${f.voornaam} ${f.achternaam}`.trim(), email: f.email.trim().toLowerCase(), ww: f.wachtwoord })
+        setGemaakt({ naam: `${f.voornaam} ${f.achternaam}`.trim(), email: f.email.trim().toLowerCase(), gebruikersnaam: f.gebruikersnaam.trim(), ww: f.wachtwoord })
       } else {
         const id = doel.soort === 'bewerk' ? doel.p.id : doel.a.id
-        await gebruikersApi({ actie: 'wijzig', id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined, leerkracht_id: lkId && lkId !== huidigLk ? lkId : undefined })
+        await gebruikersApi({ actie: 'wijzig', id, voornaam: f.voornaam, achternaam: f.achternaam, rol: f.rol, klas_id: f.klas_id, wachtwoord: f.wachtwoord || undefined, kinderen: f.rol === 'ouder' ? f.kinderen : undefined, email: f.email.trim() !== (email ?? '') ? f.email.trim() : undefined, gebruikersnaam: f.gebruikersnaam.trim() !== (gebruikersnaam ?? '') ? f.gebruikersnaam.trim() : undefined, leerkracht_id: lkId && lkId !== huidigLk ? lkId : undefined })
         meld(doel.soort === 'rol' ? `${f.voornaam} kan nu aanmelden als ${ROL_LABEL[f.rol].toLowerCase()}` : `${f.voornaam} ${f.achternaam} opgeslagen`)
       }
       await ververs()
@@ -223,9 +227,14 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
             <Veld label="Voornaam" verplicht><Invoer value={f.voornaam} onChange={(e) => setF({ ...f, voornaam: e.target.value })} autoComplete="off" /></Veld>
             <Veld label="Achternaam"><Invoer value={f.achternaam} onChange={(e) => setF({ ...f, achternaam: e.target.value })} autoComplete="off" /></Veld>
           </div>
-          <Veld label="E-mailadres" verplicht hint="Dit is ook de gebruikersnaam om aan te melden.">
-            <Invoer type="email" inputMode="email" autoCapitalize="none" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          </Veld>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Veld label="E-mailadres" hint="Voor berichten en om aan te melden. Mag leeg als er een gebruikersnaam is.">
+              <Invoer type="email" inputMode="email" autoCapitalize="none" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+            </Veld>
+            <Veld label="Gebruikersnaam" hint="Om aan te melden zonder e-mailadres. De gebruiker kan die later zelf wijzigen.">
+              <Invoer value={f.gebruikersnaam} onChange={(e) => setF({ ...f, gebruikersnaam: schoonGebruikersnaam(e.target.value) })} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={30} placeholder="bv. an.desmet" />
+            </Veld>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Veld label="Rol">
               <Keuze value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
@@ -284,11 +293,12 @@ function GebruikerFormulier({ doel, sluit, email, kinderen }: { doel: Doel | nul
             <p>Geef deze gegevens door aan <b className="font-semibold">{gemaakt.naam}</b>. Bij de eerste aanmelding kiest {gemaakt.naam.split(' ')[0]} zelf een nieuw wachtwoord.</p>
             <dl className="rounded-xl bg-surface-2 p-3 text-sm">
               <dt className="text-muted">Website</dt><dd className="mb-2 font-medium break-all">{location.origin + import.meta.env.BASE_URL}</dd>
-              <dt className="text-muted">E-mailadres</dt><dd className="mb-2 font-medium break-all">{gemaakt.email}</dd>
+              {gemaakt.gebruikersnaam && <><dt className="text-muted">Gebruikersnaam</dt><dd className="mb-2 font-medium break-all">{gemaakt.gebruikersnaam}</dd></>}
+              {gemaakt.email && <><dt className="text-muted">E-mailadres</dt><dd className="mb-2 font-medium break-all">{gemaakt.email}</dd></>}
               <dt className="text-muted">Startwachtwoord</dt><dd className="font-mono text-base font-semibold">{gemaakt.ww}</dd>
             </dl>
             <Knop variant="rand" className="w-full" onClick={async () => {
-              try { await navigator.clipboard.writeText(`Krijt: ${location.origin + import.meta.env.BASE_URL}\nE-mail: ${gemaakt.email}\nStartwachtwoord: ${gemaakt.ww}`); meld('Gekopieerd') } catch { meld('Kopiëren lukte niet', true) }
+              try { await navigator.clipboard.writeText([`Krijt: ${location.origin + import.meta.env.BASE_URL}`, gemaakt.gebruikersnaam && `Gebruikersnaam: ${gemaakt.gebruikersnaam}`, gemaakt.email && `E-mail: ${gemaakt.email}`, `Startwachtwoord: ${gemaakt.ww}`].filter(Boolean).join('\n')); meld('Gekopieerd') } catch { meld('Kopiëren lukte niet', true) }
             }}>Kopieer gegevens</Knop>
           </div>
         )}

@@ -5,6 +5,7 @@ import { useMij, useSessie } from '../lib/data'
 import { supabase, vertaalFout } from '../lib/supabase'
 import { cn, naam, ROL_LABEL } from '../lib/utils'
 import { Avatar, Invoer, Kaart, Knop, PaginaKop, Segment, Veld, useMeld } from '../components/ui'
+import { GebruikersnaamInvoer } from '../components/Gebruikersnaam'
 
 const KLEUREN: [string, string][] = [['#0f5c4d', 'bordgroen'], ['#2563eb', 'blauw'], ['#7c3aed', 'paars'], ['#c026d3', 'roze'], ['#e11d48', 'rood'], ['#ea580c', 'oranje'], ['#ca8a04', 'oker'], ['#16a34a', 'groen'], ['#0891b2', 'turkoois'], ['#475569', 'leigrijs']]
 
@@ -84,6 +85,11 @@ export function Profiel() {
             <li className="flex justify-between"><span className="text-muted">Bericht versturen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl Enter</kbd></li>
             <li className="flex justify-between"><span className="text-muted">Resultaten: volgende leerling</span><kbd className="rounded-md border border-line px-1.5 text-xs">Enter</kbd></li>
           </ul>
+        </Kaart>
+
+        <Kaart titel="Aanmelden">
+          <p className="mb-3 text-sm text-muted">{sessie?.user.app_metadata?.zonder_email ? 'Je account heeft geen e-mailadres: je meldt aan met je gebruikersnaam.' : <>Je meldt aan met <b className="font-medium text-ink">{sessie?.user.email}</b> of met een gebruikersnaam die je zelf kiest.</>}</p>
+          <GebruikersnaamInvoer uid={ik.id} />
         </Kaart>
 
         <Kaart titel="Wachtwoord wijzigen">

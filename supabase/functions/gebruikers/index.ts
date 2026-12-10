@@ -11,6 +11,10 @@ const json = (b: unknown, s = 200) =>
 
 const ROLLEN = ["leerling", "leerkracht", "ouder", "admin"];
 const geldigEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const GEBRUIKERSNAAM = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+// Accounts zonder e-mailadres krijgen een intern adres dat nooit gebruikt wordt om te mailen.
+const INTERN = ["geen-mail.krijt.invalid", "geen-mail.krijt.local"];
+const isIntern = (e?: string | null) => !!e && INTERN.some((d) => e.endsWith("@" + d));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -30,17 +34,26 @@ Deno.serve(async (req) => {
 
     if (body.actie === "maak") {
       const { email, wachtwoord, voornaam, achternaam, rol, klas_id, kinderen, leerkracht_id } = body;
-      if (!email || !voornaam) return json({ error: "Voornaam en e-mailadres zijn verplicht" }, 400);
-      if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
+      const gnaam = String(body.gebruikersnaam ?? "").trim().toLowerCase();
+      if (!voornaam) return json({ error: "Vul een voornaam in" }, 400);
+      if (!email && !gnaam) return json({ error: "Vul een e-mailadres of een gebruikersnaam in" }, 400);
+      if (email && !geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
+      if (gnaam && !GEBRUIKERSNAAM.test(gnaam)) return json({ error: "Een gebruikersnaam heeft 3 tot 30 tekens: kleine letters, cijfers, punt of streepje" }, 400);
+      if (gnaam) {
+        const { data: bezet } = await admin.from("gebruikersnamen").select("profiel_id").eq("naam", gnaam).maybeSingle();
+        if (bezet) return json({ error: "Deze gebruikersnaam is al bezet" }, 400);
+      }
       if (!ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
       if (!wachtwoord || String(wachtwoord).length < 8) return json({ error: "Wachtwoord: minstens 8 tekens" }, 400);
-      const { data, error } = await admin.auth.admin.createUser({
-        email: String(email).trim().toLowerCase(),
+      const maakMet = (adres: string) => admin.auth.admin.createUser({
+        email: adres,
         password: wachtwoord,
         email_confirm: true,
         user_metadata: { voornaam, achternaam: achternaam ?? "", nieuw_wachtwoord: true },
-        app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "" },
+        app_metadata: { rol, klas_id: rol === "leerling" && klas_id ? klas_id : "", ...(email ? {} : { zonder_email: true }) },
       });
+      let { data, error } = await maakMet(email ? String(email).trim().toLowerCase() : `${crypto.randomUUID()}@${INTERN[0]}`);
+      if (error && !email && /invalid/i.test(error.message)) ({ data, error } = await maakMet(`${crypto.randomUUID()}@${INTERN[1]}`));
       if (error) return json({ error: error.message.includes("already") ? "Dit e-mailadres bestaat al" : error.message }, 400);
       // Profiel meteen zelf aanmaken (de rol wordt pas na het aanmaken van het account opgeslagen).
       const { error: pErr } = await admin.from("profielen").upsert(
@@ -50,6 +63,13 @@ Deno.serve(async (req) => {
       if (pErr) {
         await admin.auth.admin.deleteUser(data.user!.id);
         return json({ error: `Account kon niet volledig gemaakt worden: ${pErr.message}` }, 400);
+      }
+      if (gnaam) {
+        const { error: gErr } = await admin.from("gebruikersnamen").insert({ profiel_id: data.user!.id, naam: gnaam });
+        if (gErr) {
+          await admin.auth.admin.deleteUser(data.user!.id);
+          return json({ error: gErr.message.includes("duplicate") ? "Deze gebruikersnaam is al bezet" : gErr.message }, 400);
+        }
       }
       if (rol === "ouder" && Array.isArray(kinderen) && kinderen.length) {
         await admin.from("ouder_kind").insert(kinderen.map((k: string) => ({ ouder_id: data.user!.id, kind_id: k })));
@@ -87,6 +107,8 @@ Deno.serve(async (req) => {
         if (!geldigEmail(String(email).trim())) return json({ error: "Dat is geen geldig e-mailadres" }, 400);
         attrs.email = String(email).trim().toLowerCase();
         attrs.email_confirm = true;
+        const { data: huidig } = await admin.auth.admin.getUserById(id);
+        if (huidig?.user?.app_metadata?.zonder_email) attrs.app_metadata = { ...(huidig.user.app_metadata ?? {}), ...((attrs.app_metadata as object) ?? {}), zonder_email: false };
       }
       if (Object.keys(attrs).length) {
         const { error } = await admin.auth.admin.updateUserById(id, attrs);
@@ -98,6 +120,20 @@ Deno.serve(async (req) => {
       } else if (Object.keys(upd).length) {
         const { error } = await admin.from("profielen").update(upd).eq("id", id);
         if (error) return json({ error: error.message }, 400);
+      }
+      if (typeof body.gebruikersnaam === "string") {
+        const gnaam = body.gebruikersnaam.trim().toLowerCase();
+        const { data: huidig } = await admin.auth.admin.getUserById(id);
+        if (!gnaam) {
+          if (huidig?.user?.app_metadata?.zonder_email && !email) return json({ error: "Deze account heeft geen e-mailadres: een gebruikersnaam is nodig om aan te melden" }, 400);
+          await admin.from("gebruikersnamen").delete().eq("profiel_id", id);
+        } else {
+          if (!GEBRUIKERSNAAM.test(gnaam)) return json({ error: "Een gebruikersnaam heeft 3 tot 30 tekens: kleine letters, cijfers, punt of streepje" }, 400);
+          const { data: bezet } = await admin.from("gebruikersnamen").select("profiel_id").eq("naam", gnaam).maybeSingle();
+          if (bezet && bezet.profiel_id !== id) return json({ error: "Deze gebruikersnaam is al bezet" }, 400);
+          const { error } = await admin.from("gebruikersnamen").upsert({ profiel_id: id, naam: gnaam, updated_at: new Date().toISOString() }, { onConflict: "profiel_id" });
+          if (error) return json({ error: error.message }, 400);
+        }
       }
       if (leerkracht_id && (rol ?? "leerkracht") === "leerkracht") {
         const { error } = await admin.rpc("koppel_account_aan_leerkracht", { p_profiel: id, p_lk: leerkracht_id });
@@ -121,10 +157,14 @@ Deno.serve(async (req) => {
     if (body.actie === "emails") {
       const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
       if (error) return json({ error: error.message }, 400);
+      const { data: namen } = await admin.from("gebruikersnamen").select("profiel_id,naam");
+      const gn = new Map((namen ?? []).map((r) => [r.profiel_id as string, r.naam as string]));
+      const echt = (e?: string | null) => (isIntern(e) ? "" : e ?? "");
       return json({
-        emails: Object.fromEntries(data.users.map((u) => [u.id, u.email])),
+        emails: Object.fromEntries(data.users.map((u) => [u.id, echt(u.email)])),
+        gebruikersnamen: Object.fromEntries(gn),
         accounts: data.users.map((u) => ({
-          id: u.id, email: u.email, aangemaakt: u.created_at,
+          id: u.id, email: echt(u.email), gebruikersnaam: gn.get(u.id) ?? "", aangemaakt: u.created_at,
           voornaam: u.user_metadata?.voornaam ?? "", achternaam: u.user_metadata?.achternaam ?? "",
           heeftRol: !!u.app_metadata?.rol, startwachtwoord: u.user_metadata?.nieuw_wachtwoord === true,
         })),
