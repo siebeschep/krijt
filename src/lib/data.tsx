@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { check, supabase } from './supabase'
-import { zetLesuren, zetPauzes } from './utils'
+import { klasVolgorde, zetLesuren, zetPauzes } from './utils'
 import type {
   AgendaItem, Evaluatie, InboxRij, ItemStatus, Klas, Leerkracht, Lesgroep, Lesuur, Materiaal, Prikbordpost, Profiel, Rol, RoosterSlot,
   Lesonderwerp, Roosterwijziging, Studiesessie, Vak, Map as MapT } from './types'
@@ -53,6 +53,10 @@ export interface Basis {
   mijnLk: (profielId: string) => Leerkracht | undefined
   /** klastitularissen (leerkracht-ids) per klas */
   titularissen: Map<string, string[]>
+  /** vakanties en vrije dagen */
+  vakanties: { id: string; naam: string; van: string; tot: string }[]
+  /** naam van de vakantie op die dag (of undefined) */
+  vakantieOp: (datum: string) => string | undefined
 }
 
 export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
@@ -64,7 +68,7 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt, vk] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
@@ -76,7 +80,9 @@ export function useBasis(enabled = true) {
         supabase.from('rooster_leerkrachten').select('rooster_id,leerkracht_id'),
         supabase.from('pauzes').select('na_lesuur,naam').order('na_lesuur'),
         supabase.from('klastitularissen').select('klas_id,leerkracht_id'),
+        supabase.from('vakanties').select('id,naam,van,tot').order('van'),
       ])
+      const vakanties = (vk.error ? [] : vk.data) as { id: string; naam: string; van: string; tot: string }[]
       const titularissen = new Map<string, string[]>()
       for (const x of (kt.error ? [] : kt.data) as { klas_id: string; leerkracht_id: string }[]) titularissen.set(x.klas_id, [...(titularissen.get(x.klas_id) ?? []), x.leerkracht_id])
       const leerkrachten = (lk.error ? [] : lk.data) as Leerkracht[]
@@ -90,7 +96,7 @@ export function useBasis(enabled = true) {
       zetLesuren(lesuren)
       const pauzes = (pz.error ? null : pz.data) as { na_lesuur: number; naam: string }[] | null
       zetPauzes(pauzes)
-      const klassen = check(k) as Klas[]
+      const klassen = (check(k) as Klas[]).sort((a, b) => klasVolgorde(a.naam, b.naam))
       const vakken = check(v) as Vak[]
       const lesgroepen = check(l) as Lesgroep[]
       const rooster = check(r) as RoosterSlot[]
@@ -113,6 +119,8 @@ export function useBasis(enabled = true) {
         },
         mijnLk: (pid) => leerkrachten.find((x) => x.profiel_id === pid),
         titularissen,
+        vakanties,
+        vakantieOp: (d) => vakanties.find((x) => x.van <= d && d <= x.tot)?.naam,
       }
     },
   })

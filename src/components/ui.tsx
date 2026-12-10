@@ -174,13 +174,16 @@ export function Veld({ label, hint, fout, children, className, verplicht }: { la
         'aria-labelledby': (kind.props as Record<string, unknown>)['aria-label'] || (typeof kind.type === 'string' && !['input', 'select', 'textarea'].includes(kind.type)) ? undefined : `${id}-label`,
       })
     : children
+  // Enkel rond één invulveld een <label>; staan er knoppen of meerdere dingen in, dan een groep (anders reageren klikken vreemd in Safari)
+  const isVeld = !!kind && isValidElement(kind) && (typeof kind.type !== 'string' || ['input', 'select', 'textarea'].includes(kind.type))
+  const Wrapper = isVeld ? 'label' : 'div'
   return (
-    <label className={cn('block', className)}>
+    <Wrapper className={cn('block', className)} {...(isVeld ? {} : { role: 'group', 'aria-labelledby': `${id}-label` })}>
       <span id={`${id}-label`} className="mb-1.5 block text-sm font-medium">{label}{verplicht && <span className="text-rood" aria-hidden> *</span>}</span>
       {veld}
       {fout && <span id={foutId} className="mt-1 block text-sm font-medium text-rood">{fout}</span>}
       {hint && <span id={hintId} className="mt-1 block text-xs text-muted">{hint}</span>}
-    </label>
+    </Wrapper>
   )
 }
 export const Invoer = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(veldStijl, 'h-11', className)} />

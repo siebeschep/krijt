@@ -19,6 +19,8 @@ export interface Les {
  * Met `alsLeerkracht` (leerkracht-id) krijg je het rooster van die leerkracht: zijn eigen uren en de uren waarin hij invalt.
  */
 export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis: Basis, wijzigingen: Roosterwijziging[] = [], alsLeerkracht?: string): Les[] {
+  // Geen lessen in een vakantie of op een vrije dag
+  if (basis.vakantieOp?.(datum)) return []
   const ids = new Set(lesgroepIds)
   const wd = ISO_WEEKDAG(datum)
   const vandaagW = wijzigingen.filter((w) => w.datum === datum)

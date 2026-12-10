@@ -4,7 +4,7 @@ import { ChevronDown, Eye, EyeOff, GraduationCap, Plus, Trash2 } from 'lucide-re
 import { useEvaluaties, useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Evaluatie } from '../lib/types'
-import { afronden, cn, fmt, komma, naam, pctKleur, pctStatus, vandaag } from '../lib/utils'
+import { afronden, cn, fmt, klasVolgorde, komma, naam, pctKleur, pctStatus, vandaag } from '../lib/utils'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, PctBalk, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 import { LesgroepOpties } from '../components/Rooster'
 
@@ -178,7 +178,7 @@ function PuntenIngeven() {
   const mijn = useMemo(() => lesgroepIds
     .map((id) => basis.lesgroep.get(id)!)
     .filter((l) => l && (rol === 'admin' || basis.geeftLes(l.id, ik.id)))
-    .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')), [lesgroepIds, basis, rol, ik.id])
+    .sort((a, b) => klasVolgorde(basis.klas.get(a.klas_id)?.naam ?? '', basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')), [lesgroepIds, basis, rol, ik.id])
   const [lgId, setLgId] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('lesgroep')
     if (q && mijn.some((m) => m.id === q)) return q

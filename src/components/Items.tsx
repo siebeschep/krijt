@@ -5,7 +5,7 @@ import { addDays } from 'date-fns'
 import { lkNamen, useMij, useZetKlaar } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { AgendaItem, ItemType } from '../lib/types'
-import { cn, dagLabel, datum, iso, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
+import { cn, dagLabel, datum, iso, klasVolgorde, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
 import { STANDAARD_TIJD } from '../lib/planner'
 import { Invoer, Keuze, Knop, Segment, Tekstvak, TypeLabel, VakBlok, Veld, Venster, Vinkje, useMeld } from './ui'
 import { LesgroepOpties } from './Rooster'
@@ -121,7 +121,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
     () => lesgroepIds
       .map((id) => basis.lesgroep.get(id)!)
       .filter((l) => l && (rol === 'admin' || basis.geeftLes(l.id, ik.id)))
-      .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')),
+      .sort((a, b) => klasVolgorde(basis.klas.get(a.klas_id)?.naam ?? '', basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')),
     [lesgroepIds, basis, rol, ik.id],
   )
   const [f, setF] = useState({ lesgroep_id: '', type: 'taak' as ItemType, titel: '', datum: vandaag(), lesuur: '' as string, studietijd: '', beschrijving: '' })

@@ -2,7 +2,7 @@ import { Coffee } from 'lucide-react'
 import { lkNaam, useMij } from '../lib/data'
 import type { Les } from '../lib/rooster'
 import { STATUS_LABEL } from '../lib/rooster'
-import { cn } from '../lib/utils'
+import { cn, jaarLabel, perJaar } from '../lib/utils'
 
 export function LesStatus({ les, klein }: { les: Les; klein?: boolean }) {
   if (les.status === 'normaal') return null
@@ -81,4 +81,11 @@ export function LesgroepOpties({ lesgroepen }: { lesgroepen: { id: string; vak_i
       ))}
     </>
   )
+}
+
+/** Keuzelijst-opties voor klassen, gegroepeerd per jaar (1ste jaar, 2de jaar…). */
+export function KlasOpties({ klassen }: { klassen: { id: string; naam: string }[] }) {
+  const groepen = perJaar(klassen, (k) => k.naam)
+  if (groepen.length < 2) return <>{groepen.flatMap(([, l]) => l).map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}</>
+  return <>{groepen.map(([j, l]) => <optgroup key={j} label={jaarLabel(j)}>{l.map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}</optgroup>)}</>
 }

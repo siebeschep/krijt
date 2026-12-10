@@ -7,7 +7,7 @@ import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
-import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
+import { KlasOpties, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
 import { OnderwerpVenster } from '../components/Lesonderwerp'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
@@ -144,7 +144,7 @@ export function Agenda() {
             {rol === 'admin' && (
               <>
                 <Keuze value={klasId} onChange={(e) => setKlasId(e.target.value)} className="!h-10 !w-auto" aria-label="Klas">
-                  {basis.klassen.map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}
+                  <KlasOpties klassen={basis.klassen} />
                 </Keuze>
                 <Link to="/beheer#rooster" className="rounded-xl"><Knop variant="rand" tabIndex={-1}><Settings2 className="size-4" />Rooster</Knop></Link>
               </>
@@ -197,6 +197,7 @@ export function Agenda() {
               <div key={d} className={cn('border-l border-line px-2.5 py-2', d === vandaag() && 'bg-bord-soft')}>
                 <p className="text-xs font-medium text-muted uppercase">{DAGEN_KORT[(k + 1) % 7]}</p>
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
+                {basis.vakantieOp(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{basis.vakantieOp(d)}</p>}
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
               </div>
             )
@@ -262,7 +263,7 @@ export function Agenda() {
                 </button>
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen gepland op deze dag.</p>}
+                {!dagLessen.length && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
                   {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} nu={d === vandaag() && nu && 'pauzeNa' in nu && p.begin <= nu.tijd && nu.tijd < p.einde ? nu.tijd : undefined} className="border-b border-line" />)}

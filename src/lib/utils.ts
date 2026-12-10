@@ -173,3 +173,17 @@ export const ISO_WEEKDAG = (s: string) => {
   const d = datum(s).getDay()
   return d === 0 ? 7 : d
 }
+
+/* ───────── Klassen per jaar (5BTCSW1 → 5de jaar) ───────── */
+export const klasVolgorde = (a: string, b: string) => a.localeCompare(b, 'nl', { numeric: true, sensitivity: 'base' })
+export const jaarVan = (klasNaam: string) => klasNaam.match(/^\d+/)?.[0] ?? ''
+export const jaarLabel = (jaar: string) => (jaar ? `${jaar}${jaar === '1' ? 'ste' : 'de'} jaar` : 'Andere')
+/** Groepeert dingen per jaar, op volgorde (1ste jaar eerst). */
+export function perJaar<T>(lijst: T[], klasNaam: (x: T) => string): [string, T[]][] {
+  const m = new Map<string, T[]>()
+  for (const x of [...lijst].sort((a, b) => klasVolgorde(klasNaam(a), klasNaam(b)))) {
+    const j = jaarVan(klasNaam(x))
+    m.set(j, [...(m.get(j) ?? []), x])
+  }
+  return [...m.entries()].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : Number(a) - Number(b)))
+}

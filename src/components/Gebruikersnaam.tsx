@@ -56,7 +56,7 @@ export function GebruikersnaamInvoer({ uid, naBewaren, knopTekst = 'Opslaan' }: 
     <form onSubmit={bewaar} className="space-y-3">
       <Veld label="Gebruikersnaam" hint={hint} fout={fout || (veranderd && vrij === false ? 'Deze gebruikersnaam is al bezet.' : undefined)}>
         <div className="relative">
-          <Invoer value={waarde} onChange={(e) => setNaam(schoonGebruikersnaam(e.target.value))} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" maxLength={30} placeholder="bv. an.desmet" className="pr-10" />
+          <Invoer aria-label="Gebruikersnaam" value={waarde} onChange={(e) => setNaam(schoonGebruikersnaam(e.target.value))} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" maxLength={30} placeholder="bv. an.desmet" className="pr-10" />
           {veranderd && geldig && vrij && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-bord" aria-hidden />}
         </div>
       </Veld>

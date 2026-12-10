@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, GraduationCap, Plus, Settings2 } from 'lucide-react'
 import { lkNamen, useEvaluaties, useItems, useMij, useStatus } from '../lib/data'
 import type { AgendaItem } from '../lib/types'
-import { cn, dagLabel, fmt, komma, pctKleur, pctStatus, plusDagen, vandaag } from '../lib/utils'
+import { cn, dagLabel, fmt, jaarLabel, jaarVan, klasVolgorde, komma, pctKleur, pctStatus, plusDagen, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier, ItemRij } from '../components/Items'
 import { Kaart, Knop, Laden, Leeg, PaginaKop, Segment, VakBlok } from '../components/ui'
 import { MapVerkenner } from '../components/Materiaal'
@@ -16,7 +16,7 @@ export function Vakken() {
   const groepen = useMemo(() => {
     const lijst = lesgroepIds.map((id) => basis.lesgroep.get(id)!).filter(Boolean)
       .filter((l) => rol !== 'admin' || true)
-      .sort((a, b) => (basis.klas.get(a.klas_id)?.naam ?? '').localeCompare(basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
+      .sort((a, b) => klasVolgorde(basis.klas.get(a.klas_id)?.naam ?? '', basis.klas.get(b.klas_id)?.naam ?? '') || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
     const perKlas = new Map<string, typeof lijst>()
     for (const l of lijst) perKlas.set(l.klas_id, [...(perKlas.get(l.klas_id) ?? []), l])
     return [...perKlas.entries()]
@@ -27,9 +27,12 @@ export function Vakken() {
       <PaginaKop titel="Vakken" sub={rol === 'leerkracht' ? 'Jouw lesgroepen. Deel cursusmateriaal, links en notities.' : 'Cursusmateriaal, planning en resultaten per vak.'} />
       {!groepen.length && <Kaart><Leeg titel="Geen vakken" /></Kaart>}
       <div className="space-y-6">
-        {groepen.map(([klasId, lijst]) => (
+        {groepen.map(([klasId, lijst], i) => (
           <section key={klasId}>
-            {(rol === 'leerkracht' || rol === 'admin' || groepen.length > 1) && <h2 className="mb-2 text-sm font-semibold text-muted">{basis.klas.get(klasId)?.naam}</h2>}
+            {(rol === 'leerkracht' || rol === 'admin') && jaarVan(basis.klas.get(klasId)?.naam ?? '') !== jaarVan(basis.klas.get(groepen[i - 1]?.[0] ?? '')?.naam ?? '-') && new Set(groepen.map(([k]) => jaarVan(basis.klas.get(k)?.naam ?? ''))).size > 1 && (
+              <h2 className="mb-3 border-b border-line pb-1.5 text-base font-semibold">{jaarLabel(jaarVan(basis.klas.get(klasId)?.naam ?? ''))}</h2>
+            )}
+            {(rol === 'leerkracht' || rol === 'admin' || groepen.length > 1) && <h3 className="mb-2 text-sm font-semibold text-muted">{basis.klas.get(klasId)?.naam}</h3>}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {lijst.map((l) => {
                 const vak = basis.vak.get(l.vak_id)

@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide
 import { lkNaam, lkNamen, useMij, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import { check, supabase } from '../lib/supabase'
-import { cn, dagLabel, DAGEN, DAGEN_KORT, fmt, ISO_WEEKDAG, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
+import { cn, dagLabel, DAGEN, DAGEN_KORT, fmt, ISO_WEEKDAG, jaarLabel, perJaar, LESUREN, naam, pauzeNa, plusDagen, UREN, vandaag } from '../lib/utils'
 import type { Roosterwijziging } from '../lib/types'
 import { LeerkrachtKiezer, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
@@ -23,12 +23,17 @@ export function RoosterBeheer() {
       <div className="mb-4 space-y-2 md:flex md:flex-wrap md:items-center md:gap-2 md:space-y-0">
         <Segment<Deel> scroll label="Onderdeel van het lessenrooster" waarde={deel} kies={setDeel} opties={[{ w: 'week', label: 'Weekrooster' }, { w: 'dag', label: 'Wijzigingen per dag' }, { w: 'uren', label: 'Lesuren en pauzes' }]} />
         {deel !== 'uren' && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Klas">
-            {basis.klassen.map((k) => (
-              <button key={k.id} type="button" aria-pressed={klasId === k.id} onClick={() => setKlasId(k.id)}
-                className={cn('min-h-11 rounded-lg border px-3 text-sm font-medium', klasId === k.id ? 'border-bord bg-bord-soft text-bord' : 'border-line bg-surface text-muted hover:text-ink')}>
-                {k.naam}
-              </button>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" role="group" aria-label="Klas">
+            {perJaar(basis.klassen, (k) => k.naam).map(([jaar, klassen]) => (
+              <div key={jaar} className="flex flex-wrap items-center gap-1.5">
+                {basis.klassen.length > 4 && <span className="text-xs font-semibold text-muted">{jaarLabel(jaar)}</span>}
+                {klassen.map((k) => (
+                  <button key={k.id} type="button" aria-pressed={klasId === k.id} onClick={() => setKlasId(k.id)}
+                    className={cn('min-h-11 rounded-lg border px-3 text-sm font-medium', klasId === k.id ? 'border-bord bg-bord-soft text-bord' : 'border-line bg-surface text-muted hover:text-ink')}>
+                    {k.naam}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         )}

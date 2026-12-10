@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, LogOut } from 'lucide-react'
 import { useMij, useSessie } from '../lib/data'
 import { afmelden, supabase, vertaalFout } from '../lib/supabase'
@@ -50,6 +50,12 @@ export function Profiel() {
     meld('Je wachtwoord is gewijzigd. Gebruik het vanaf je volgende aanmelding.')
   }
 
+  // Altijd de actuele account ophalen: de directie kan het e-mailadres intussen gewijzigd of weggehaald hebben
+  const account = useQuery({ queryKey: ['ik-account', sessie?.user.id], queryFn: async () => (await supabase.auth.getUser()).data.user, staleTime: 30_000 })
+  const gebruiker = account.data ?? sessie?.user
+  const zonderEmail = !!gebruiker?.app_metadata?.zonder_email || /@geen-mail\.krijt\./.test(gebruiker?.email ?? '')
+  const email = zonderEmail ? undefined : gebruiker?.email
+
   return (
     <>
       <PaginaKop titel="Profiel" />
@@ -60,7 +66,7 @@ export function Profiel() {
             <div className="min-w-0">
               <p className="truncate text-xl font-semibold">{naam(ik)}</p>
               <p className="text-muted">{ROL_LABEL[rol]}{ik.klas_id ? ` · ${basis.klas.get(ik.klas_id)?.naam}` : ''}</p>
-              <p className="truncate text-sm text-muted">{sessie?.user.email}</p>
+              {email && <p className="truncate text-sm text-muted">{email}</p>}
               {kinderen.length > 0 && <p className="text-sm text-muted">Ouder van {kinderen.map((k) => k.voornaam).join(' en ')}</p>}
             </div>
           </div>
@@ -88,7 +94,7 @@ export function Profiel() {
         </Kaart>
 
         <Kaart titel="Aanmelden">
-          <p className="mb-3 text-sm text-muted">{sessie?.user.app_metadata?.zonder_email ? 'Je account heeft geen e-mailadres: je meldt aan met je gebruikersnaam.' : <>Je meldt aan met <b className="font-medium text-ink">{sessie?.user.email}</b> of met een gebruikersnaam die je zelf kiest.</>}</p>
+          <p className="mb-3 text-sm text-muted">{zonderEmail ? 'Je account heeft geen e-mailadres: je meldt aan met je gebruikersnaam.' : <>Je meldt aan met <b className="font-medium text-ink">{email}</b> of met een gebruikersnaam die je zelf kiest.</>}</p>
           <GebruikersnaamInvoer uid={ik.id} />
         </Kaart>
 

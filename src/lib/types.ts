@@ -65,7 +65,38 @@ export interface Evaluatie {
   max_score: number
   periode: string
   gepubliceerd: boolean
+  /** DW = dagelijks werk, PW = proefwerk (examen) */
+  soort?: 'DW' | 'PW'
+  /** commentaar voor de hele klas */
+  commentaar?: string | null
   scores: Score[]
+}
+
+export interface Rapportperiode {
+  id: string
+  naam: string
+  schooljaar: string
+  van: string
+  tot: string
+  met_pw: boolean
+  dw_gewicht: number
+  jaartotaal: boolean
+  volgorde: number
+}
+
+export interface Afwezigheid {
+  id: string
+  leerling_id: string
+  datum: string
+  lesuur: number | null
+  soort: 'afwezig' | 'te_laat'
+  reden: 'ziek' | 'doktersattest' | 'familiaal' | 'andere' | null
+  status: 'gemeld' | 'gewettigd' | 'ongewettigd'
+  bron: 'leerkracht' | 'ouder' | 'directie'
+  opmerking: string | null
+  bijlage: string | null
+  gemeld_door: string | null
+  created_at: string
 }
 
 export interface Bericht {

@@ -4,11 +4,12 @@ import { ChevronRight, KeyRound, Pencil, Pin, PinOff, Plus, Search, Trash2, User
 import { lkNaam, lkNamen, useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Leerkracht, Profiel, Rol } from '../lib/types'
-import { cn, DAGEN_KORT, LESUREN, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
+import { cn, DAGEN_KORT, jaarLabel, klasVolgorde, LESUREN, perJaar, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
 import { RoosterBeheer } from './RoosterBeheer'
-import { LeerkrachtKiezer } from '../components/Rooster'
+import { KlasOpties, LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
 import { OnderwerpOverzicht } from '../components/OnderwerpOverzicht'
+import { VakantieBeheer } from '../components/VakantieBeheer'
 import { schoonGebruikersnaam } from '../components/Gebruikersnaam'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
@@ -27,18 +28,19 @@ const wachtwoordVoorstel = () => {
   return `${w[Math.floor(Math.random() * w.length)]}-${w[Math.floor(Math.random() * w.length)]}-${Math.floor(100 + Math.random() * 900)}`
 }
 
-type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'onderwerpen' | 'prikbord'
+type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'vakanties' | 'onderwerpen' | 'prikbord'
 
 export function Beheer() {
   const [tab, setTab] = useState<Tab>(() => (location.hash === '#rooster' ? 'rooster' : location.hash === '#onderwerpen' ? 'onderwerpen' : 'mensen'))
   return (
     <>
-      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, lesonderwerpen en het prikbord van de school." />
-      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
+      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, vakanties, lesonderwerpen en het prikbord van de school." />
+      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'vakanties', label: 'Vakanties' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
       {tab === 'mensen' && <Gebruikers />}
       {tab === 'leerkrachten' && <Leerkrachten />}
       {tab === 'rooster' && <RoosterBeheer />}
       {tab === 'klassen' && <Klassen />}
+      {tab === 'vakanties' && <VakantieBeheer />}
       {tab === 'onderwerpen' && <OnderwerpOverzicht />}
       {tab === 'prikbord' && <PrikbordBeheer />}
     </>
@@ -244,7 +246,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
             {f.rol === 'leerling' && (
               <Veld label="Klas">
                 <Keuze value={f.klas_id} onChange={(e) => setF({ ...f, klas_id: e.target.value })}>
-                  {basis.klassen.map((k) => <option key={k.id} value={k.id}>{k.naam}</option>)}
+                  <KlasOpties klassen={basis.klassen} />
                 </Keuze>
               </Veld>
             )}
@@ -258,7 +260,8 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
             </Veld>
           )}
           {f.rol === 'ouder' && (
-            <Veld label="Kinderen">
+            <div role="group" aria-labelledby="kinderen-label">
+              <p id="kinderen-label" className="mb-1.5 text-sm font-medium">Kinderen</p>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {f.kinderen.map((id) => (
                   <button type="button" key={id} onClick={() => setF({ ...f, kinderen: f.kinderen.filter((x) => x !== id) })} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-sm" aria-label={`${naam(basis.profiel.get(id))} weghalen`}>
@@ -266,7 +269,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
                   </button>
                 ))}
               </div>
-              <Invoer value={kindZoek} onChange={(e) => setKindZoek(e.target.value)} placeholder="Zoek een leerling…" />
+              <Invoer value={kindZoek} onChange={(e) => setKindZoek(e.target.value)} placeholder="Zoek een leerling…" aria-label="Zoek een leerling om toe te voegen" />
               {kindZoek && (
                 <ul className="mt-1 overflow-hidden rounded-xl border border-line">
                   {leerlingen.map((p) => (
@@ -275,11 +278,11 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
                   {!leerlingen.length && <li className="px-3 py-2 text-sm text-muted">Geen leerling gevonden.</li>}
                 </ul>
               )}
-            </Veld>
+            </div>
           )}
           <Veld label={doel?.soort === 'nieuw' ? 'Startwachtwoord' : 'Nieuw startwachtwoord (optioneel)'} hint={doel?.soort === 'nieuw' ? 'Geef dit door. Bij de eerste aanmelding kiest de gebruiker zelf een eigen wachtwoord.' : 'Voor als iemand het wachtwoord vergat. Bij de volgende aanmelding kiest de gebruiker opnieuw zelf een wachtwoord.'}>
             <div className="flex gap-2">
-              <Invoer value={f.wachtwoord} onChange={(e) => setF({ ...f, wachtwoord: e.target.value })} placeholder={doel?.soort === 'nieuw' ? '' : 'Laat leeg om te behouden'} autoComplete="off" autoCapitalize="none" />
+              <Invoer value={f.wachtwoord} onChange={(e) => setF({ ...f, wachtwoord: e.target.value })} placeholder={doel?.soort === 'nieuw' ? '' : 'Laat leeg om te behouden'} autoComplete="off" autoCapitalize="none" aria-label={doel?.soort === 'nieuw' ? 'Startwachtwoord' : 'Nieuw startwachtwoord'} />
               <Knop type="button" variant="rand" className="shrink-0" onClick={() => setF({ ...f, wachtwoord: wachtwoordVoorstel() })} aria-label="Wachtwoord voorstellen"><KeyRound className="size-4" /></Knop>
             </div>
           </Veld>
@@ -339,9 +342,13 @@ function Leerkrachten() {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setFout('Dat is geen geldig e-mailadres.')
     setFout('')
     try {
-      const rij = { voornaam: bewerk.voornaam.trim(), achternaam: bewerk.achternaam.trim(), email: email || null }
+      const profiel = bewerk.id ? basis.leerkracht.get(bewerk.id)?.profiel_id : undefined
+      // Heeft de leerkracht een account? Dan is het e-mailadres dat van de account (één bron).
+      const rij = { voornaam: bewerk.voornaam.trim(), achternaam: bewerk.achternaam.trim(), ...(profiel ? {} : { email: email || null }) }
+      if (profiel && email !== (emails.data?.[bewerk.id!] ?? '')) await gebruikersApi({ actie: 'wijzig', id: profiel, email })
       if (bewerk.id) check(await supabase.from('leerkrachten').update(rij).eq('id', bewerk.id))
       else check(await supabase.from('leerkrachten').insert(rij))
+      if (profiel) await qc.invalidateQueries({ queryKey: ['emails'] })
       await ververs()
       meld(`${rij.voornaam} ${rij.achternaam} opgeslagen`)
       setBewerk(null)
@@ -407,7 +414,7 @@ function Leerkrachten() {
               <Veld label="Voornaam" verplicht fout={fout && !bewerk.voornaam.trim() ? fout : undefined}><Invoer value={bewerk.voornaam} onChange={(e) => setBewerk({ ...bewerk, voornaam: e.target.value })} /></Veld>
               <Veld label="Achternaam"><Invoer value={bewerk.achternaam} onChange={(e) => setBewerk({ ...bewerk, achternaam: e.target.value })} /></Veld>
             </div>
-            <Veld label="E-mailadres (optioneel)" fout={fout && bewerk.voornaam.trim() ? fout : undefined} hint="Enkel de directie ziet dit. Wordt gebruikt om een latere account automatisch te koppelen.">
+            <Veld label="E-mailadres (optioneel)" fout={fout && bewerk.voornaam.trim() ? fout : undefined} hint={bewerk.id && basis.leerkracht.get(bewerk.id)?.profiel_id ? 'Dit is het e-mailadres van de account. Leeg maken kan als de account een gebruikersnaam heeft.' : 'Enkel de directie ziet dit. Wordt gebruikt om een latere account automatisch te koppelen.'}>
               <Invoer type="email" inputMode="email" autoCapitalize="none" value={bewerk.email} onChange={(e) => setBewerk({ ...bewerk, email: e.target.value })} />
             </Veld>
             {bewerk.id && <LeerkrachtOpdracht lkId={bewerk.id} />}
@@ -452,7 +459,7 @@ function LeerkrachtOpdracht({ lkId }: { lkId: string }) {
   const klasNaam = (id?: string) => basis.klas.get(id ?? '')?.naam ?? ''
   const vasteLgs = basis.lesgroepen.filter((l) => basis.lesgroepLk.get(l.id)?.includes(lkId))
   const losseLgs = basis.lesgroepen.filter((l) => !vasteLgs.includes(l) && basis.rooster.some((r) => r.lesgroep_id === l.id && basis.slotLk.get(r.id)?.includes(lkId)))
-  const sorteer = (a: { klas_id: string; vak_id: string }, b: { klas_id: string; vak_id: string }) => klasNaam(a.klas_id).localeCompare(klasNaam(b.klas_id), 'nl', { numeric: true }) || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')
+  const sorteer = (a: { klas_id: string; vak_id: string }, b: { klas_id: string; vak_id: string }) => klasVolgorde(klasNaam(a.klas_id), klasNaam(b.klas_id)) || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')
   const klasLgs = basis.lesgroepen.filter((l) => l.klas_id === klas && !vasteLgs.includes(l)).sort(sorteer)
   const anderVakken = [...new Map(basis.vakken.filter((v) => !basis.lesgroepen.some((l) => l.klas_id === klas && basis.vak.get(l.vak_id)?.naam === v.naam)).map((v) => [v.naam, v])).values()]
   const titVan = basis.klassen.filter((x) => basis.titularissen.get(x.id)?.includes(lkId))
@@ -512,7 +519,7 @@ function LeerkrachtOpdracht({ lkId }: { lkId: string }) {
         <div className="grid gap-2 sm:grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto]">
           <Keuze value={klas} onChange={(e) => { setKlas(e.target.value); setVak('') }} aria-label="Klas">
             <option value="">Klas…</option>
-            {basis.klassen.map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}
+            <KlasOpties klassen={basis.klassen} />
           </Keuze>
           <Keuze value={vak} onChange={(e) => setVak(e.target.value)} disabled={!klas} aria-label="Vak">
             <option value="">Vak…</option>
@@ -536,7 +543,7 @@ function LeerkrachtOpdracht({ lkId }: { lkId: string }) {
           ))}
           <Keuze value={titKlas} onChange={(e) => e.target.value && zetTit(e.target.value, true)} className="!h-9 !w-auto" aria-label="Titularis maken van klas">
             <option value="">{titVan.length ? '+ Nog een klas' : '+ Titularis van…'}</option>
-            {basis.klassen.filter((x) => !titVan.includes(x)).map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}
+            <KlasOpties klassen={basis.klassen.filter((x) => !titVan.includes(x))} />
           </Keuze>
         </div>
       </section>
@@ -650,8 +657,11 @@ function Klassen() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
       <Kaart titel="Klassen" actie={<Knop klein variant="zacht" onClick={() => { setKlasFout(''); setKlas({ naam: '', richting: '', tit: [] }) }}><Plus className="size-4" />Klas</Knop>}>
+        {perJaar(basis.klassen, (k) => k.naam).map(([jaar, klassen]) => (
+        <div key={jaar} className="mb-2 last:mb-0">
+        {basis.klassen.length > 3 && <p className="mb-1 px-1 text-xs font-semibold tracking-wide text-muted uppercase">{jaarLabel(jaar)}</p>}
         <ul className="-mx-2">
-          {basis.klassen.map((k) => {
+          {klassen.map((k) => {
             const tit = (basis.titularissen.get(k.id) ?? []).map((x) => basis.leerkracht.get(x)).filter(Boolean) as Leerkracht[]
             const lln = basis.profielen.filter((p) => p.klas_id === k.id && p.rol === 'leerling').length
             return (
@@ -667,6 +677,8 @@ function Klassen() {
             )
           })}
         </ul>
+        </div>
+        ))}
         {!basis.klassen.length && <p className="py-4 text-center text-sm text-muted">Nog geen klassen.</p>}
       </Kaart>
       <Kaart titel={`Vakken in ${basis.klas.get(klasId)?.naam ?? ''}`}

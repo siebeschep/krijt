@@ -24,7 +24,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
   const wd = ISO_WEEKDAG(dag)
   const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
   const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
-  if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel="Geen lessen" tekst="Geniet ervan." />
+  if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel={basis.vakantieOp(dag) ?? 'Geen lessen'} tekst={basis.vakantieOp(dag) ? 'Geen lessen. Geniet ervan.' : 'Geniet ervan.'} />
   return (
     <ol className="space-y-1">
       {lessen.map((l, idx) => {
