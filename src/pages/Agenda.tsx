@@ -278,13 +278,15 @@ export function Agenda() {
               const exBezet = examenInUur(d, u)
               return (
                 <div key={d} data-cel={`${d}|${u}`} onClick={() => !ll.length && !exBezet && beheert && klikLes(d, undefined, u)}
-                  className={cn('relative min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
+                  className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ex}
                   {ll.map((l) => (
                     <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l, d)}
                       aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${fmt(d, 'EEEE')} ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}
-                      className={cn('block h-full w-full cursor-pointer rounded-xl px-2', rand(d, l), 'py-1.5 text-left transition-[filter,box-shadow] hover:shadow-sm hover:brightness-[.97]', l.status === 'vervalt' && 'opacity-80', l.status === 'extra' && 'ring-1 ring-bord')}>
+                      className={cn('block w-full cursor-pointer rounded-xl px-2', rand(d, l), 'py-1.5 text-left transition-[filter,box-shadow] hover:shadow-sm hover:brightness-[.97]', l.status === 'vervalt' && 'opacity-80', l.status === 'extra' && 'ring-1 ring-bord',
+                        // Twee lessen op hetzelfde uur (bv. een les valt weg en een andere komt in de plaats): onder elkaar, binnen het lesuur
+                        ll.length > 1 && l.status === 'vervalt' && ll.some((x) => x.status !== 'vervalt') ? 'flex-none' : 'flex-auto')}>
                       {lesInhoud(l, d)}
                     </div>
                   ))}
