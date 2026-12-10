@@ -8,6 +8,8 @@ import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
 import { nogTeGaan, uurTekst, huidigeExamenperiode, useExamens, useToezichten } from '../lib/examens'
 import { ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
+import { AfsprakenLijst, AfspraakVenster, Uitnodigingen, type AfspraakOpen } from '../components/Afspraken'
+import { useAfsprakenOp, useUitnodigingen } from '../lib/afspraken'
 import { MeldingenUitnodiging } from '../components/Meldingen'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
@@ -163,6 +165,13 @@ export function Vandaag() {
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
   // Activiteiten vandaag en de komende schooldag
   const volgendeDag = plusDagen(dag, ISO_WEEKDAG(dag) === 5 ? 3 : 1)
+  // Eigen afspraken vandaag en morgen, en uitnodigingen die nog een antwoord nodig hebben
+  const [afspraak, setAfspraak] = useState<AfspraakOpen>(null)
+  const kindId = doel && doel.id !== ik.id ? doel.id : undefined
+  const afsprakenOp = useAfsprakenOp([ik.id, ...(kindId ? [kindId] : [])])
+  const afsprakenNu = [...new Map([vandaag(), plusDagen(vandaag(), 1)].flatMap((d) => afsprakenOp(d)).map((x) => [`${x.a.id}${x.datum}`, x])).values()]
+  const uitnodigingen = useUitnodigingen(ik.id)
+  const kindUitnodigingen = useUitnodigingen(kindId)
   const binnenkort = [...new Map([...activiteitenOp(vandaag()), ...activiteitenOp(dag), ...activiteitenOp(volgendeDag)].map((a) => [a.id, a])).values()]
 
   const klaar = status.data
@@ -247,6 +256,8 @@ export function Vandaag() {
         </div>
       )}
 
+      <Uitnodigingen lijst={uitnodigingen} open={setAfspraak} kanAntwoorden />
+      {kindId && <Uitnodigingen lijst={kindUitnodigingen} open={setAfspraak} kanAntwoorden={false} voor={doel!.voornaam} />}
       {examen && rol !== 'admin' && (mijnToezichten.length > 0 || mijnExamens.length > 0) && (
         <Link to="/examens" className="mb-4 flex items-start gap-3 rounded-2xl bg-bord p-4 text-bord-ink hover:brightness-110 md:p-5">
           <ClipboardList className="mt-0.5 size-6 shrink-0" aria-hidden />
@@ -262,6 +273,7 @@ export function Vandaag() {
           <ChevronRight className="size-5 shrink-0 opacity-80" aria-hidden />
         </Link>
       )}
+      <AfsprakenLijst items={afsprakenNu} open={setAfspraak} />
       {binnenkort.length > 0 && (
         <ul className="mb-4 space-y-2" aria-label="Activiteiten">
           {binnenkort.map((a) => (
@@ -279,6 +291,7 @@ export function Vandaag() {
         </ul>
       )}
       <ActiviteitVenster a={activiteit} sluit={() => setActiviteit(null)} />
+      <AfspraakVenster open={afspraak} sluit={() => setAfspraak(null)} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-4">

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
-import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
+import { CalendarHeart, Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { markeerGezien } from '../lib/gezien'
 import { pauzeTekst, uurTekst, useExamenDagen } from '../lib/examens'
@@ -10,6 +10,8 @@ import type { Activiteit, AgendaItem } from '../lib/types'
 import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
 import { ActiviteitPil, ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
+import { AfspraakPil, AfspraakVenster, type AfspraakOpen } from '../components/Afspraken'
+import { useAfsprakenOp } from '../lib/afspraken'
 import { KlasOpties, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
 import { OnderwerpVenster } from '../components/Lesonderwerp'
@@ -96,6 +98,9 @@ export function Agenda() {
     )
   }
   const [activiteit, setActiviteit] = useState<Activiteit | null>(null)
+  const [afspraak, setAfspraak] = useState<AfspraakOpen>(null)
+  // Eigen afspraken (en voor een ouder ook die van het kind), plus uitnodigingen waarop ja gezegd werd
+  const afsprakenOp = useAfsprakenOp([ik.id, ...(doel && doel.id !== ik.id ? [doel.id] : [])])
   const [open, setOpen] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item?: AgendaItem | null; datum?: string; lesgroep?: string; lesuur?: number } | null>(params.get('nieuw') ? {} : null)
   const [alleWijz, setAlleWijz] = useState(false)
@@ -215,6 +220,7 @@ export function Agenda() {
               <button onClick={naarVandaag} className="h-10 px-2 text-sm font-medium">Vandaag</button>
               <IconKnop label="Volgende week" onClick={() => week(1)}><ChevronRight className="size-5" /></IconKnop>
             </div>
+            <Knop variant={beheert ? 'rand' : 'primair'} onClick={() => setAfspraak({ datum: dagen.includes(vandaag()) ? vandaag() : dagen[dagIdx] })}><CalendarHeart className="size-4" />Afspraak</Knop>
             {beheert && <Knop onClick={() => setForm({})}><CalendarPlus className="size-4" />Nieuw</Knop>}
           </>
         }
@@ -260,6 +266,7 @@ export function Agenda() {
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
                 {basis.vakantieLabel(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted" title={basis.vakantieLabel(d)}>{basis.vakantieLabel(d)}</p>}
                 {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
+                {afsprakenOp(d).map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="mt-1" />)}
                 <ExamenPillen d={d} enkelBuiten />
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
               </div>
@@ -324,6 +331,7 @@ export function Agenda() {
             <div className="space-y-2">
               <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
               {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
+              {afsprakenOp(d).map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="rounded-xl px-3 py-2.5 text-sm" />)}
               <ExamenPillen d={d} groot enkelBuiten />
               {los.map((i) => (
                 <button key={i.id} onClick={() => setOpen(i)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left">
@@ -365,6 +373,24 @@ export function Agenda() {
           )
         })()}
       </div>
+      {(() => {
+        // Afspraken in het weekend (de agenda toont enkel schooldagen)
+        const weekend = [5, 6].map((k) => iso(addDays(datum(maandag), k))).flatMap((d) => afsprakenOp(d))
+        if (!weekend.length) return null
+        return (
+          <section className="mt-4 rounded-2xl border border-line bg-surface p-3" aria-label="Weekend">
+            <h2 className="mb-2 px-1 text-sm font-semibold">Weekend</h2>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {weekend.map((x) => (
+                <div key={`${x.a.id}-${x.datum}`} className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 text-xs text-muted uppercase">{fmt(x.datum, 'EEE d')}</span>
+                  <AfspraakPil x={x} open={setAfspraak} className="flex-1 rounded-lg px-2 py-1.5 text-sm" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )
+      })()}
 
       <LesDetail les={detail?.les ?? null} datum={detail?.datum ?? vandaag()} items={items.data ?? []} klaar={klaar} sluit={() => setDetail(null)}
         openItem={(i) => { setDetail(null); setOpen(i) }}
@@ -375,6 +401,7 @@ export function Agenda() {
         sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }} />
       {snel && <OnderwerpVenster les={snel.les} datum={snel.datum} sluit={() => setSnel(null)} meer={() => { const x = snel; setSnel(null); setDetail(x) }} />}
       <ActiviteitVenster a={activiteit} sluit={() => setActiviteit(null)} />
+      <AfspraakVenster open={afspraak} sluit={() => setAfspraak(null)} />
       {wijzig && (
         <LesuurVenster sluit={() => setWijzig(null)} datum={wijzig.datum} weekdag={ISO_WEEKDAG(wijzig.datum)} lesuur={wijzig.les?.lesuur ?? wijzig.lesuur ?? 1}
           klasId={wijzig.les ? basis.lesgroep.get(wijzig.les.lesgroep_id)?.klas_id ?? klasId : klasId} lesgroepId={wijzig.les?.lesgroep_id}

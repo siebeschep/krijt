@@ -73,4 +73,5 @@ export const SOORTEN: { w: string; label: string; rollen: string[] }[] = [
   { w: 'rapport', label: 'Rapport klaar', rollen: ['leerling', 'ouder'] },
   { w: 'afwezigheden', label: 'Afwezigheden', rollen: ['ouder', 'admin'] },
   { w: 'examens', label: 'Examens en toezichten', rollen: ['leerling', 'ouder', 'leerkracht'] },
+  { w: 'afspraken', label: 'Uitnodigingen voor afspraken', rollen: ['leerling', 'ouder', 'leerkracht', 'admin'] },
 ]

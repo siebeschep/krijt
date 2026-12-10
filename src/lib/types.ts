@@ -202,3 +202,22 @@ export interface Vakantie {
   /** enkel op de eerste dag: pas vrij vanaf dit lesuur (null = hele dag) */
   vanaf_lesuur?: number | null
 }
+
+export type Herhaal = 'nooit' | 'dag' | 'week' | '2weken' | 'maand'
+export type Antwoord = 'open' | 'ja' | 'nee'
+export interface Afspraak {
+  id: string
+  eigenaar_id: string
+  titel: string
+  datum: string
+  begin_tijd: string | null
+  eind_tijd: string | null
+  plaats: string | null
+  notitie: string | null
+  herhaal: Herhaal
+  herhaal_tot: string | null
+  klassen: string[]
+  lesgroepen: string[]
+  personen: string[]
+}
+export interface Genodigde { afspraak_id: string; profiel_id: string; antwoord: Antwoord }
