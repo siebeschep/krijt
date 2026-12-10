@@ -92,7 +92,7 @@ export function LesDetail({ les, datum, items, klaar, sluit, openItem, nieuwItem
             ? <ul className="-mx-2">{bijLes.map((m) => <MateriaalRij key={m.id} m={m} open={open} wis={mag ? setWisM : undefined} />)}</ul>
             : <p className="text-sm text-muted">{mag ? 'Nog niets. Voeg info, een link of bestanden toe met “Materiaal”.' : 'Je leerkracht heeft niets extra toegevoegd.'}</p>)}
 
-          {blok(`Cursusmateriaal ${vak?.naam ?? ''}`, (
+          {rol !== 'ouder' && blok(`Cursusmateriaal ${vak?.naam ?? ''}`, (
             <>
               {hoofdmappen.length > 0 && (
                 <ul className="mb-2 grid grid-cols-2 gap-2">

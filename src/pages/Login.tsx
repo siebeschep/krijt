@@ -70,7 +70,7 @@ export function Login() {
         <Bord />
         <div className="absolute inset-x-12 bottom-24 text-[#f3f1e7]">
           <p className="max-w-md text-[40px] leading-[1.05] font-semibold tracking-tight text-balance">Je hele schooldag. Eén rustig overzicht.</p>
-          <p className="mt-4 max-w-sm text-[#f3f1e7]/75">Agenda, punten, berichten en cursussen voor leerlingen, ouders en leerkrachten. Met een studieplanner die zelf meedenkt.</p>
+          <p className="mt-4 max-w-sm text-[#f3f1e7]/75">Agenda, resultaten, berichten en cursussen voor leerlingen, ouders en leerkrachten. Met een studieplanner die zelf meedenkt.</p>
         </div>
       </div>
 

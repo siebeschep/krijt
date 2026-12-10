@@ -82,7 +82,7 @@ export function Profiel() {
             <li className="flex justify-between"><span className="text-muted">Zoeken of springen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl K</kbd></li>
             <li className="flex justify-between"><span className="text-muted">Naar menu-onderdeel</span><kbd className="rounded-md border border-line px-1.5 text-xs">1 – 8</kbd></li>
             <li className="flex justify-between"><span className="text-muted">Bericht versturen</span><kbd className="rounded-md border border-line px-1.5 text-xs">Ctrl Enter</kbd></li>
-            <li className="flex justify-between"><span className="text-muted">Punten: volgende leerling</span><kbd className="rounded-md border border-line px-1.5 text-xs">Enter</kbd></li>
+            <li className="flex justify-between"><span className="text-muted">Resultaten: volgende leerling</span><kbd className="rounded-md border border-line px-1.5 text-xs">Enter</kbd></li>
           </ul>
         </Kaart>
 

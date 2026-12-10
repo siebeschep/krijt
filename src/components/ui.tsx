@@ -1,4 +1,5 @@
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Loader2, Check } from 'lucide-react'
 import { cn, initialen, TYPE_META } from '../lib/utils'
 import type { ItemType, Profiel, Vak } from '../lib/types'
@@ -214,7 +215,8 @@ export function Venster({ open, sluit, titel, children, voet, breed, rustig }: {
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; vorig?.focus?.() }
   }, [open])
   if (!open) return null
-  return (
+  // Via een portal: zo kan een venster ook vanuit een ander venster geopend worden
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal aria-label={titel}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={sluit} />
       <div ref={ref} className={cn('opkomen relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl md:rounded-3xl', breed ? 'md:max-w-2xl' : 'md:max-w-lg')}>
@@ -225,7 +227,8 @@ export function Venster({ open, sluit, titel, children, voet, breed, rustig }: {
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {voet && <div className="flex justify-end gap-2 border-t border-line px-5 pt-3 pb-[max(0.75rem,var(--safe-b))]">{voet}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

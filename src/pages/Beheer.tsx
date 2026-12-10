@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, KeyRound, Pin, PinOff, Plus, Search, Trash2, UserPlus } from 'lucide-react'
+import { ChevronRight, KeyRound, Pencil, Pin, PinOff, Plus, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { lkNaam, lkNamen, useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Leerkracht, Profiel, Rol } from '../lib/types'
-import { cn, LESUREN, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
+import { cn, DAGEN_KORT, LESUREN, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
 import { RoosterBeheer } from './RoosterBeheer'
 import { LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
@@ -386,7 +386,7 @@ function Leerkrachten() {
         {!lijst.length && <li className="p-6 text-center text-muted">{basis.leerkrachten.length ? 'Niemand gevonden.' : 'Nog geen leerkrachten.'}</li>}
       </ul>
 
-      <Venster open={!!bewerk && !wis} sluit={() => setBewerk(null)} titel={bewerk?.id ? 'Leerkracht bewerken' : 'Nieuwe leerkracht'}
+      <Venster open={!!bewerk && !wis} breed={!!bewerk?.id} sluit={() => setBewerk(null)} titel={bewerk?.id ? 'Leerkracht bewerken' : 'Nieuwe leerkracht'}
         voet={<>
           {bewerk?.id && <Knop variant="kaal" className="mr-auto px-3 text-rood" aria-label="Leerkracht verwijderen" onClick={() => setWis({ id: bewerk.id!, naam: `${bewerk.voornaam} ${bewerk.achternaam}`.trim() })}><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
           <Knop variant="rand" onClick={() => setBewerk(null)}>Annuleren</Knop><Knop onClick={bewaar}>Opslaan</Knop>
@@ -400,6 +400,7 @@ function Leerkrachten() {
             <Veld label="E-mailadres (optioneel)" fout={fout && bewerk.voornaam.trim() ? fout : undefined} hint="Enkel de directie ziet dit. Wordt gebruikt om een latere account automatisch te koppelen.">
               <Invoer type="email" inputMode="email" autoCapitalize="none" value={bewerk.email} onChange={(e) => setBewerk({ ...bewerk, email: e.target.value })} />
             </Veld>
+            {bewerk.id && <LeerkrachtOpdracht lkId={bewerk.id} />}
             {bewerk.id && (
               <details className="rounded-xl border border-line px-3 py-2">
                 <summary className="min-h-9 cursor-pointer py-1.5 text-sm font-medium">Staat deze leerkracht er dubbel in?</summary>
@@ -425,6 +426,145 @@ function Leerkrachten() {
   )
 }
 
+/** Wat een leerkracht geeft: vakken per klas, titularisschap en lessenrooster. Alles wordt meteen bewaard. */
+function LeerkrachtOpdracht({ lkId }: { lkId: string }) {
+  const { basis } = useMij()
+  const qc = useQueryClient()
+  const meld = useMeld()
+  const [klas, setKlas] = useState('')
+  const [vak, setVak] = useState('')
+  const [nieuwVak, setNieuwVak] = useState('')
+  const [titKlas, setTitKlas] = useState('')
+  const [vakOpen, setVakOpen] = useState<string | null>(null)
+  const [bezig, setBezig] = useState(false)
+  const k = basis.leerkracht.get(lkId)
+  const ververs = () => qc.invalidateQueries({ queryKey: ['basis'] })
+  const klasNaam = (id?: string) => basis.klas.get(id ?? '')?.naam ?? ''
+  const vasteLgs = basis.lesgroepen.filter((l) => basis.lesgroepLk.get(l.id)?.includes(lkId))
+  const losseLgs = basis.lesgroepen.filter((l) => !vasteLgs.includes(l) && basis.rooster.some((r) => r.lesgroep_id === l.id && basis.slotLk.get(r.id)?.includes(lkId)))
+  const sorteer = (a: { klas_id: string; vak_id: string }, b: { klas_id: string; vak_id: string }) => klasNaam(a.klas_id).localeCompare(klasNaam(b.klas_id), 'nl', { numeric: true }) || (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? '')
+  const klasLgs = basis.lesgroepen.filter((l) => l.klas_id === klas && !vasteLgs.includes(l)).sort(sorteer)
+  const anderVakken = [...new Map(basis.vakken.filter((v) => !basis.lesgroepen.some((l) => l.klas_id === klas && basis.vak.get(l.vak_id)?.naam === v.naam)).map((v) => [v.naam, v])).values()]
+  const titVan = basis.klassen.filter((x) => basis.titularissen.get(x.id)?.includes(lkId))
+  const doe = async (fn: () => Promise<void>, ok: string) => {
+    setBezig(true)
+    try { await fn(); await ververs(); meld(ok) } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+  const voegToe = () => doe(async () => {
+    let lg = vak.startsWith('lg:') ? vak.slice(3) : ''
+    if (!lg) {
+      let vakId = vak.startsWith('vak:') ? vak.slice(4) : ''
+      if (vak === NIEUW) {
+        if (!nieuwVak.trim()) throw new Error('Geef het nieuwe vak een naam.')
+        vakId = (check(await supabase.from('vakken').insert({ naam: nieuwVak.trim(), kort: nieuwVak.trim().slice(0, 3).toUpperCase() }).select('id').single()) as { id: string }).id
+      }
+      lg = (check(await supabase.from('lesgroepen').insert({ klas_id: klas, vak_id: vakId }).select('id').single()) as { id: string }).id
+    }
+    check(await supabase.from('lesgroep_leerkrachten').insert({ lesgroep_id: lg, leerkracht_id: lkId }))
+    setVak(''); setNieuwVak('')
+  }, `${lkNaam(k)} geeft nu ${vak === NIEUW ? nieuwVak.trim() : vak.startsWith('lg:') ? basis.vakVan(vak.slice(3))?.naam : basis.vak.get(vak.slice(4))?.naam} in ${klasNaam(klas)}`)
+  const haalWeg = (lg: string, los: boolean) => doe(async () => {
+    if (los) check(await supabase.from('rooster_leerkrachten').delete().eq('leerkracht_id', lkId).in('rooster_id', basis.rooster.filter((r) => r.lesgroep_id === lg).map((r) => r.id)))
+    else check(await supabase.from('lesgroep_leerkrachten').delete().eq('lesgroep_id', lg).eq('leerkracht_id', lkId))
+  }, `${lkNaam(k)} weggehaald bij ${basis.vakVan(lg)?.naam} ${klasNaam(basis.lesgroep.get(lg)?.klas_id)}`)
+  const zetTit = (klasId: string, aan: boolean) => doe(async () => {
+    if (aan) check(await supabase.from('klastitularissen').insert({ klas_id: klasId, leerkracht_id: lkId }))
+    else check(await supabase.from('klastitularissen').delete().eq('klas_id', klasId).eq('leerkracht_id', lkId))
+    setTitKlas('')
+  }, aan ? `${lkNaam(k)} is titularis van ${klasNaam(klasId)}` : `${lkNaam(k)} is geen titularis meer van ${klasNaam(klasId)}`)
+
+  // Lessenrooster van deze leerkracht (vast weekrooster)
+  const mijnSlots = basis.rooster.filter((r) => basis.lkVanSlot(r).some((x) => x.id === lkId)).sort((a, b) => a.weekdag - b.weekdag || a.lesuur - b.lesuur)
+
+  return (
+    <div className="space-y-5 border-t border-line pt-4">
+      <section>
+        <h3 className="mb-1 font-semibold">Vakken en klassen</h3>
+        <p className="mb-2 text-xs text-muted">Wijzigingen hier worden meteen bewaard.</p>
+        {!vasteLgs.length && !losseLgs.length && <p className="mb-2 rounded-xl bg-surface-2/70 px-3 py-2.5 text-sm text-muted">Nog aan geen vak gekoppeld.</p>}
+        <ul className="mb-3 divide-y divide-line rounded-xl border border-line empty:hidden">
+          {[...vasteLgs.sort(sorteer).map((l) => [l, false] as const), ...losseLgs.sort(sorteer).map((l) => [l, true] as const)].map(([l, los]) => {
+            const uren = basis.rooster.filter((r) => r.lesgroep_id === l.id && (!los || basis.slotLk.get(r.id)?.includes(lkId))).length
+            return (
+              <li key={l.id} className="flex items-center gap-2 pl-2">
+                <button type="button" onClick={() => setVakOpen(l.id)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 py-1.5 text-left">
+                  <VakBlok vak={basis.vak.get(l.vak_id)} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{basis.vak.get(l.vak_id)?.naam} · {klasNaam(l.klas_id)}</span>
+                    <span className="block truncate text-xs text-muted">{uren} {uren === 1 ? 'lesuur' : 'lesuren'}{los ? ' (enkele uren)' : ''} · tik om lesuren en lokalen aan te passen</span>
+                  </span>
+                </button>
+                <button type="button" disabled={bezig} onClick={() => haalWeg(l.id, los)} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-rood-soft hover:text-rood" aria-label={`${lkNaam(k)} weghalen bij ${basis.vak.get(l.vak_id)?.naam} ${klasNaam(l.klas_id)}`}><Trash2 className="size-4" /></button>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto]">
+          <Keuze value={klas} onChange={(e) => { setKlas(e.target.value); setVak('') }} aria-label="Klas">
+            <option value="">Klas…</option>
+            {basis.klassen.map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}
+          </Keuze>
+          <Keuze value={vak} onChange={(e) => setVak(e.target.value)} disabled={!klas} aria-label="Vak">
+            <option value="">Vak…</option>
+            {klasLgs.length > 0 && <optgroup label={`Vakken van ${klasNaam(klas)}`}>{klasLgs.map((l) => <option key={l.id} value={`lg:${l.id}`}>{basis.vak.get(l.vak_id)?.naam}{basis.lkVanLesgroep(l.id).length ? ` · nu ${lkNamen(basis.lkVanLesgroep(l.id))}` : ' · nog geen leerkracht'}</option>)}</optgroup>}
+            {anderVakken.length > 0 && <optgroup label={`Nieuw in ${klasNaam(klas)}`}>{anderVakken.map((v) => <option key={v.id} value={`vak:${v.id}`}>{v.naam}</option>)}</optgroup>}
+            <option value={NIEUW}>+ Nieuw vak…</option>
+          </Keuze>
+          <Knop type="button" variant="zacht" disabled={!klas || !vak || bezig} onClick={voegToe}><Plus className="size-4" />Toevoegen</Knop>
+        </div>
+        {vak === NIEUW && <div className="mt-2"><Invoer value={nieuwVak} onChange={(e) => setNieuwVak(e.target.value)} placeholder="Naam van het nieuwe vak, bv. Latijn" aria-label="Naam nieuw vak" /></div>}
+      </section>
+
+      <section>
+        <h3 className="mb-2 font-semibold">Klastitularis</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {titVan.map((x) => (
+            <span key={x.id} className="inline-flex h-9 items-center gap-1 rounded-full bg-bord-soft pr-1 pl-3 text-sm font-medium text-bord">
+              {x.naam}
+              <button type="button" disabled={bezig} onClick={() => zetTit(x.id, false)} className="flex size-7 items-center justify-center rounded-full hover:bg-surface" aria-label={`Geen titularis meer van ${x.naam}`}><X className="size-3.5" /></button>
+            </span>
+          ))}
+          <Keuze value={titKlas} onChange={(e) => e.target.value && zetTit(e.target.value, true)} className="!h-9 !w-auto" aria-label="Titularis maken van klas">
+            <option value="">{titVan.length ? '+ Nog een klas' : '+ Titularis van…'}</option>
+            {basis.klassen.filter((x) => !titVan.includes(x)).map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}
+          </Keuze>
+        </div>
+      </section>
+
+      <section>
+        <h3 className="mb-2 font-semibold">Lessenrooster</h3>
+        {!mijnSlots.length ? <p className="rounded-xl bg-surface-2/70 px-3 py-2.5 text-sm text-muted">Nog geen lesuren in het rooster.</p> : (
+          <div className="grid gap-2 sm:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((wd) => {
+              const dag = mijnSlots.filter((r) => r.weekdag === wd)
+              return (
+                <div key={wd} className="rounded-xl bg-surface-2/60 p-2">
+                  <p className="mb-1 text-xs font-semibold text-muted uppercase">{DAGEN_KORT[wd]}</p>
+                  {!dag.length && <p className="text-xs text-muted">–</p>}
+                  <ul className="space-y-1">
+                    {dag.map((r) => {
+                      const v = basis.vakVan(r.lesgroep_id)
+                      return (
+                        <li key={r.id}>
+                          <button type="button" onClick={() => setVakOpen(r.lesgroep_id)} className="w-full rounded-lg border-l-[3px] bg-surface px-2 py-1 text-left text-xs hover:shadow-sm" style={{ borderLeftColor: v?.kleur }}>
+                            <span className="block font-semibold"><span className="num">{r.lesuur}e</span> · {v?.naam}</span>
+                            <span className="block truncate text-muted">{klasNaam(basis.lesgroep.get(r.lesgroep_id)?.klas_id)}{r.lokaal ? ` · ${r.lokaal}` : ''}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+      <VakBewerken lgId={vakOpen} sluit={() => setVakOpen(null)} />
+    </div>
+  )
+}
+
 /* ───────── Klassen, vakken, lesgroepen ───────── */
 const NIEUW = '__nieuw'
 
@@ -433,15 +573,46 @@ function Klassen() {
   const qc = useQueryClient()
   const meld = useMeld()
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
-  const [venster, setVenster] = useState<'klas' | 'lesgroep' | null>(null)
+  const [venster, setVenster] = useState<'lesgroep' | null>(null)
   const [lkVan, setLkVan] = useState<string | null>(null)
   const [f, setF] = useState({ naam: '', richting: '', kort: '', kleur: '#2563eb', vak_id: '', lks: [] as string[] })
+  const [klas, setKlas] = useState<{ id?: string; naam: string; richting: string; tit: string[] } | null>(null)
+  const [wisKlas, setWisKlas] = useState(false)
+  const [klasFout, setKlasFout] = useState('')
+  const bewaarKlas = async () => {
+    if (!klas) return
+    const naam = klas.naam.trim().toUpperCase()
+    if (!naam) return setKlasFout('Geef de klas een naam.')
+    if (basis.klassen.some((k) => k.naam.toUpperCase() === naam && k.id !== klas.id)) return setKlasFout('Er bestaat al een klas met die naam.')
+    setKlasFout('')
+    try {
+      let id = klas.id
+      if (id) check(await supabase.from('klassen').update({ naam, richting: klas.richting.trim() || null }).eq('id', id))
+      else id = (check(await supabase.from('klassen').insert({ naam, richting: klas.richting.trim() || null }).select('id').single()) as { id: string }).id
+      const oud = klas.id ? basis.titularissen.get(klas.id) ?? [] : []
+      const weg = oud.filter((x) => !klas.tit.includes(x)), bij = klas.tit.filter((x) => !oud.includes(x))
+      if (weg.length) check(await supabase.from('klastitularissen').delete().eq('klas_id', id).in('leerkracht_id', weg))
+      if (bij.length) check(await supabase.from('klastitularissen').insert(bij.map((k) => ({ klas_id: id, leerkracht_id: k }))))
+      await ververs()
+      meld(klas.id ? `${naam} opgeslagen` : `Klas ${naam} toegevoegd`)
+      setKlasId(id!)
+      setKlas(null)
+    } catch (e) { setKlasFout((e as Error).message) }
+  }
+  const verwijderKlas = async () => {
+    if (!klas?.id) return
+    try {
+      check(await supabase.from('klassen').delete().eq('id', klas.id))
+      await ververs()
+      meld(`${klas.naam} verwijderd`)
+      setKlasId(basis.klassen.find((k) => k.id !== klas.id)?.id ?? '')
+      setKlas(null)
+    } catch (e) { meld((e as Error).message, true) }
+    setWisKlas(false)
+  }
   const groepen = basis.lesgroepen.filter((l) => l.klas_id === klasId).sort((a, b) => (basis.vak.get(a.vak_id)?.naam ?? '').localeCompare(basis.vak.get(b.vak_id)?.naam ?? ''))
   const ververs = () => qc.invalidateQueries({ queryKey: ['basis'] })
 
-  const doe = async (fn: () => PromiseLike<{ error: { message: string } | null; data: unknown }>, ok: string) => {
-    try { check(await fn()); await ververs(); meld(ok); setVenster(null) } catch (e) { meld((e as Error).message, true) }
-  }
   const zetLeerkrachten = async (lg: string, nieuw: string[]) => {
     const oud = basis.lesgroepLk.get(lg) ?? []
     const weg = oud.filter((x) => !nieuw.includes(x))
@@ -468,17 +639,25 @@ function Klassen() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
-      <Kaart titel="Klassen" actie={<Knop klein variant="zacht" onClick={() => { setF({ ...f, naam: '', richting: '' }); setVenster('klas') }}><Plus className="size-4" />Klas</Knop>}>
+      <Kaart titel="Klassen" actie={<Knop klein variant="zacht" onClick={() => { setKlasFout(''); setKlas({ naam: '', richting: '', tit: [] }) }}><Plus className="size-4" />Klas</Knop>}>
         <ul className="-mx-2">
-          {basis.klassen.map((k) => (
-            <li key={k.id}>
-              <button onClick={() => setKlasId(k.id)} className={cn('flex w-full items-center justify-between rounded-xl px-2 py-2 text-left', klasId === k.id ? 'bg-bord-soft text-bord' : 'hover:bg-surface-2')}>
-                <span><span className="block font-medium">{k.naam}</span><span className="block text-xs text-muted">{k.richting}</span></span>
-                <span className="text-xs text-muted num">{basis.profielen.filter((p) => p.klas_id === k.id).length} lln</span>
-              </button>
-            </li>
-          ))}
+          {basis.klassen.map((k) => {
+            const tit = (basis.titularissen.get(k.id) ?? []).map((x) => basis.leerkracht.get(x)).filter(Boolean) as Leerkracht[]
+            const lln = basis.profielen.filter((p) => p.klas_id === k.id && p.rol === 'leerling').length
+            return (
+              <li key={k.id} className={cn('flex items-center rounded-xl', klasId === k.id ? 'bg-bord-soft' : 'hover:bg-surface-2')}>
+                <button onClick={() => setKlasId(k.id)} aria-pressed={klasId === k.id} className={cn('min-w-0 flex-1 px-2 py-2 text-left', klasId === k.id && 'text-bord')}>
+                  <span className="block font-medium">{k.naam}</span>
+                  {k.richting && <span className="block text-xs text-muted">{k.richting}</span>}
+                  <span className="block text-xs text-muted">{lln} {lln === 1 ? 'leerling' : 'leerlingen'}{tit.length ? ` · titularis ${lkNamen(tit)}` : ''}</span>
+                </button>
+                <button type="button" onClick={() => { setKlasFout(''); setKlas({ id: k.id, naam: k.naam, richting: k.richting ?? '', tit: basis.titularissen.get(k.id) ?? [] }) }}
+                  className="mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-ink" aria-label={`${k.naam} bewerken`}><Pencil className="size-4" /></button>
+              </li>
+            )
+          })}
         </ul>
+        {!basis.klassen.length && <p className="py-4 text-center text-sm text-muted">Nog geen klassen.</p>}
       </Kaart>
       <Kaart titel={`Vakken in ${basis.klas.get(klasId)?.naam ?? ''}`}
         actie={<Knop klein variant="zacht" onClick={() => { setF({ ...f, naam: '', kort: '', vak_id: basis.vakken.find((v) => !groepen.some((g) => g.vak_id === v.id))?.id ?? NIEUW, lks: [] }); setVenster('lesgroep') }}><Plus className="size-4" />Vak</Knop>}>
@@ -507,12 +686,31 @@ function Klassen() {
 
       <VakBewerken lgId={lkVan} sluit={() => setLkVan(null)} />
 
-      <Venster open={venster === 'klas'} sluit={() => setVenster(null)} titel="Nieuwe klas"
-        voet={<Knop onClick={() => doe(() => supabase.from('klassen').insert({ naam: f.naam.trim(), richting: f.richting.trim() || null }), 'Klas toegevoegd')}>Toevoegen</Knop>}>
-        <div className="space-y-4">
-          <Veld label="Naam"><Invoer value={f.naam} onChange={(e) => setF({ ...f, naam: e.target.value.toUpperCase() })} placeholder="Bv. 4LAT" /></Veld>
-          <Veld label="Richting"><Invoer value={f.richting} onChange={(e) => setF({ ...f, richting: e.target.value })} placeholder="Bv. Latijn" /></Veld>
-        </div>
+      <Venster open={!!klas && !wisKlas} sluit={() => setKlas(null)} titel={klas?.id ? `${klas.naam || 'Klas'} bewerken` : 'Nieuwe klas'}
+        voet={<>
+          {klas?.id && <Knop variant="kaal" className="mr-auto px-3 text-rood" onClick={() => setWisKlas(true)}><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
+          <Knop variant="rand" onClick={() => setKlas(null)}>Annuleren</Knop><Knop onClick={bewaarKlas}>{klas?.id ? 'Opslaan' : 'Toevoegen'}</Knop>
+        </>}>
+        {klas && (
+          <form onSubmit={(e) => { e.preventDefault(); bewaarKlas() }} className="space-y-4">
+            <Veld label="Naam" verplicht fout={klasFout || undefined}><Invoer value={klas.naam} onChange={(e) => setKlas({ ...klas, naam: e.target.value.toUpperCase() })} placeholder="Bv. 4LAT" /></Veld>
+            <Veld label="Richting"><Invoer value={klas.richting} onChange={(e) => setKlas({ ...klas, richting: e.target.value })} placeholder="Bv. Latijn" /></Veld>
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Klastitularis</p>
+              <LeerkrachtKiezer gekozen={klas.tit} zet={(tit) => setKlas({ ...klas, tit })} label="Titularis kiezen" />
+              <p className="mt-1.5 text-xs text-muted">De titularis schrijft de titulariscommentaar op het rapport.</p>
+            </div>
+            <button type="submit" hidden />
+          </form>
+        )}
+      </Venster>
+      <Venster open={wisKlas} sluit={() => setWisKlas(false)} titel={`${klas?.naam ?? 'Klas'} verwijderen?`}
+        voet={<><Knop variant="rand" onClick={() => setWisKlas(false)}>Annuleren</Knop><Knop variant="gevaar" onClick={verwijderKlas}>Verwijderen</Knop></>}>
+        {klas?.id && (() => {
+          const lln = basis.profielen.filter((p) => p.klas_id === klas.id && p.rol === 'leerling').length
+          const vakken = basis.lesgroepen.filter((l) => l.klas_id === klas.id).length
+          return <p>{vakken} {vakken === 1 ? 'vak' : 'vakken'} van {klas.naam} verdwijnen, met hun lesuren, taken, toetsen, punten en materiaal. {lln ? `${lln} ${lln === 1 ? 'leerling blijft' : 'leerlingen blijven'} bestaan, maar ${lln === 1 ? 'zit' : 'zitten'} dan in geen klas meer. ` : ''}Dit kan niet ongedaan worden.</p>
+        })()}
       </Venster>
       <Venster open={venster === 'lesgroep'} sluit={() => setVenster(null)} titel={`Vak toevoegen aan ${basis.klas.get(klasId)?.naam ?? ''}`}
         voet={<Knop onClick={voegVakToe} disabled={!f.vak_id}>Toevoegen</Knop>}>

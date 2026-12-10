@@ -87,11 +87,12 @@ export default function App() {
           <Route index element={<Vandaag />} />
           <Route path="agenda" element={<L c={<Agenda />} />} />
           <Route path="taken" element={<Enkel rollen={['leerling', 'ouder']}><L c={<Taken />} /></Enkel>} />
-          <Route path="punten" element={<L c={<Punten />} />} />
+          <Route path="resultaten" element={<L c={<Punten />} />} />
+          <Route path="punten" element={<Navigate to="/resultaten" replace />} />
           <Route path="berichten" element={<L c={<Berichten />} />} />
           <Route path="berichten/:draad" element={<L c={<Berichten />} />} />
-          <Route path="vakken" element={<L c={<Vakken />} />} />
-          <Route path="vakken/:id" element={<L c={<VakDetail />} />} />
+          <Route path="vakken" element={<Enkel rollen={['leerling', 'leerkracht', 'admin']}><L c={<Vakken />} /></Enkel>} />
+          <Route path="vakken/:id" element={<Enkel rollen={['leerling', 'leerkracht', 'admin']}><L c={<VakDetail />} /></Enkel>} />
           <Route path="planner" element={<Enkel rollen={['leerling', 'ouder']}><L c={<Studieplanner />} /></Enkel>} />
           <Route path="beheer" element={<Enkel rollen={['admin']}><L c={<Beheer />} /></Enkel>} />
           <Route path="profiel" element={<L c={<Profiel />} />} />

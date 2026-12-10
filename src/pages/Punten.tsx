@@ -6,6 +6,7 @@ import { check, supabase } from '../lib/supabase'
 import type { Evaluatie } from '../lib/types'
 import { afronden, cn, fmt, komma, naam, pctKleur, pctStatus, vandaag } from '../lib/utils'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, PctBalk, Segment, VakBlok, Veld, Venster, useMeld } from '../components/ui'
+import { LesgroepOpties } from '../components/Rooster'
 
 export function Punten() {
   const { beheert } = useMij()
@@ -56,7 +57,7 @@ function Rapport() {
   if (!doel) return <Leeg titel="Geen leerling gekozen" />
   return (
     <>
-      <PaginaKop titel={rol === 'ouder' ? `Punten van ${doel.voornaam}` : 'Punten'} sub="Enkel evaluaties die je leerkracht al vrijgaf."
+      <PaginaKop titel={rol === 'ouder' ? `Resultaten van ${doel.voornaam}` : 'Resultaten'} sub="Enkel evaluaties die je leerkracht al vrijgaf."
         acties={periodes.length > 1 && <Segment waarde={periode} kies={setPeriode} opties={[{ w: 'alles', label: 'Alles' }, ...periodes.map((p) => ({ w: p, label: p }))]} />} />
 
       {evals.isLoading ? <Laden regels={6} /> : !perVak.length ? (
@@ -240,7 +241,7 @@ function PuntenIngeven() {
     setWis(null)
   }
 
-  if (!mijn.length) return <><PaginaKop titel="Punten" /><Kaart><Leeg titel="Je geeft nog geen vakken" tekst="De directie koppelt je aan je klassen en vakken." /></Kaart></>
+  if (!mijn.length) return <><PaginaKop titel="Resultaten" /><Kaart><Leeg titel="Je geeft nog geen vakken" tekst="De directie koppelt je aan je klassen en vakken." /></Kaart></>
 
   const totaalVan = (lid: string) => {
     let s = 0, m = 0
@@ -250,12 +251,12 @@ function PuntenIngeven() {
 
   return (
     <>
-      <PaginaKop titel="Punten ingeven" sub="Typ een score; ze wordt bewaard zodra je het vak verlaat. Met Enter spring je naar de volgende leerling."
+      <PaginaKop titel="Resultaten" sub="Typ een score; ze wordt bewaard zodra je het vak verlaat. Met Enter spring je naar de volgende leerling."
         acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Evaluatie</Knop>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Keuze value={lgId} onChange={(e) => kiesLg(e.target.value)} className="!h-10 !w-auto max-w-full" aria-label="Vak en klas">
-          {mijn.map((l) => <option key={l.id} value={l.id}>{basis.vak.get(l.vak_id)?.naam} · {basis.klas.get(l.klas_id)?.naam}</option>)}
+          <LesgroepOpties lesgroepen={mijn} />
         </Keuze>
         {periodes.length > 1 && <Segment waarde={periode} kies={setPeriode} opties={[{ w: 'alles', label: 'Alles' }, ...periodes.map((p) => ({ w: p, label: p }))]} />}
       </div>

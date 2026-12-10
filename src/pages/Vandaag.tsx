@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
-import { lessenOpDag, namenVan } from '../lib/rooster'
+import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { cn, dagenTot, dagLabel, fmt, groet, huidigLesuur, ISO_WEEKDAG, komma, LESUREN, minutenTekst, naam, pctKleur, plusDagen, relTijd, vandaag, pauzesTussen } from '../lib/utils'
@@ -169,17 +169,19 @@ export function Vandaag() {
   const voorMorgen = komend.filter((i) => i.datum <= morgen && i.datum >= vandaag() && (i.type === 'taak' || i.type === 'meebrengen')).length
   const volgendeToets = komend.find((i) => i.type === 'toets')
   const wijz = useWijzigingen(vandaag(), morgen)
-  const wijzigingen = lessenOpDag(vandaag(), lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
-    .concat(lessenOpDag(morgen, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined))
-    .filter((l) => l.status !== 'normaal').length
+  const alsLk = rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined
+  const wVandaag = telWijzigingen(lessenOpDag(vandaag(), lesgroepIds, basis, wijz.data ?? [], alsLk))
+  const wMorgen = telWijzigingen(lessenOpDag(morgen, lesgroepIds, basis, wijz.data ?? [], alsLk))
+  const wijzigingen = wVandaag + wMorgen
+  const wijzTekst = [wVandaag && `${wVandaag} vandaag`, wMorgen && `${wMorgen} morgen`].filter(Boolean).join(', ')
   const kort: { label: string; waarde: string; naar: string; dringend?: boolean }[] = rol === 'admin' ? [] : doel ? [
     { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Niets', naar: '/taken', dringend: voorMorgen > 0 },
     { label: 'Volgende toets', waarde: volgendeToets ? `${basis.vakVan(volgendeToets.lesgroep_id)?.naam ?? ''} · ${dagLabel(volgendeToets.datum, true).toLowerCase()}` : 'Geen', naar: '/taken', dringend: !!volgendeToets && dagenTot(volgendeToets.datum) <= 2 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? `${wijzigingen} vandaag/morgen` : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ] : [
-    { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Niets', naar: '/punten', dringend: ongepubliceerd > 0 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? `${wijzigingen} vandaag/morgen` : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Niets', naar: '/resultaten', dringend: ongepubliceerd > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ]
   const telRol = (r: string) => basis.profielen.filter((p) => p.rol === r).length
@@ -192,7 +194,7 @@ export function Vandaag() {
         acties={beheert && (
           <>
             <Knop onClick={() => setBewerk('nieuw')}><CalendarPlus className="size-4" />Taak of toets</Knop>
-            <Link to="/punten"><Knop variant="rand"><GraduationCap className="size-4" />Punten</Knop></Link>
+            <Link to="/resultaten"><Knop variant="rand"><GraduationCap className="size-4" />Resultaten</Knop></Link>
           </>
         )}
       />
@@ -268,8 +270,8 @@ export function Vandaag() {
           )}
 
           {doel && (
-            <Kaart titel="Laatste punten" actie={<Link to="/punten" className="text-sm font-medium text-bord">Rapport</Link>}>
-              {evals.isLoading ? <Laden regels={2} /> : !laatstePunten.length ? <p className="text-sm text-muted">Nog geen punten.</p> : (
+            <Kaart titel="Laatste resultaten" actie={<Link to="/resultaten" className="text-sm font-medium text-bord">Rapport</Link>}>
+              {evals.isLoading ? <Laden regels={2} /> : !laatstePunten.length ? <p className="text-sm text-muted">Nog geen resultaten.</p> : (
                 <ul className="space-y-2.5">
                   {laatstePunten.map((p) => {
                     const pct = (p.score / p.max) * 100
@@ -287,7 +289,7 @@ export function Vandaag() {
           )}
 
           {beheert && ongepubliceerd > 0 && (
-            <Link to="/punten" className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-bord">
+            <Link to="/resultaten" className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-bord">
               <GraduationCap className="size-5 text-bord" />
               <span className="flex-1 text-sm"><b className="font-semibold">{ongepubliceerd} evaluatie{ongepubliceerd > 1 ? 's' : ''}</b> nog niet zichtbaar voor leerlingen</span>
               <ArrowRight className="size-4 text-muted" />

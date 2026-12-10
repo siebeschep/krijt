@@ -41,7 +41,7 @@ export function Zoeker({ open, sluit }: { open: boolean; sluit: () => void }) {
     for (const id of lesgroepIds) {
       const v = basis.vakVan(id)
       const k = basis.klas.get(basis.lesgroep.get(id)?.klas_id ?? '')
-      if (v) r.push({ id: 'v' + id, groep: 'Vakken', label: v.naam, sub: beheert ? k?.naam : undefined, icoon: <VakBlok vak={v} />, doe: ga('/vakken/' + id), zoek: `${v.naam} ${v.kort} ${k?.naam ?? ''}` })
+      if (v && rol !== 'ouder') r.push({ id: 'v' + id, groep: 'Vakken', label: v.naam, sub: beheert ? k?.naam : undefined, icoon: <VakBlok vak={v} />, doe: ga('/vakken/' + id), zoek: `${v.naam} ${v.kort} ${k?.naam ?? ''}` })
     }
     for (const it of items.data ?? []) {
       const v = basis.vakVan(it.lesgroep_id)

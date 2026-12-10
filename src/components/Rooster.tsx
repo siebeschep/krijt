@@ -51,12 +51,32 @@ export function LeerkrachtKiezer({ gekozen, zet, label }: { gekozen: string[]; z
 }
 
 /** Een pauze tussen twee lesuren: naam en tijd, over de volle breedte. */
-export function PauzeBalk({ naam, begin, einde, className }: { naam: string; begin: string; einde: string; className?: string }) {
+export function PauzeBalk({ naam, begin, einde, className, nu }: { naam: string; begin: string; einde: string; className?: string; nu?: string }) {
   return (
-    <div className={cn('flex items-center gap-2 bg-surface-2/70 px-3 py-1.5 text-xs text-muted', className)}>
+    <div className={cn('flex items-center gap-2 bg-surface-2/70 px-3 py-1.5 text-xs text-muted', nu && 'bg-rood-soft/60', className)}>
       <Coffee className="size-3.5 shrink-0" aria-hidden />
       <span className="font-semibold text-ink/80">{naam}</span>
       <span className="num">{begin}–{einde}</span>
+      {nu && <span className="ml-auto inline-flex items-center gap-1.5 font-semibold text-rood"><span className="size-2 animate-pulse rounded-full bg-rood" aria-hidden />Nu · <span className="num">{nu}</span></span>}
     </div>
+  )
+}
+
+/** Keuzelijst-opties voor vakken, gegroepeerd per klas (zodat klassen niet door elkaar staan). */
+export function LesgroepOpties({ lesgroepen }: { lesgroepen: { id: string; vak_id: string; klas_id: string }[] }) {
+  const { basis } = useMij()
+  const perKlas = new Map<string, typeof lesgroepen>()
+  for (const l of lesgroepen) perKlas.set(l.klas_id, [...(perKlas.get(l.klas_id) ?? []), l])
+  const klassen = [...perKlas.keys()].sort((a, b) => (basis.klas.get(a)?.naam ?? '').localeCompare(basis.klas.get(b)?.naam ?? '', 'nl', { numeric: true }))
+  const naam = (l: { vak_id: string }) => basis.vak.get(l.vak_id)?.naam ?? ''
+  if (klassen.length === 1) return <>{perKlas.get(klassen[0])!.sort((a, b) => naam(a).localeCompare(naam(b))).map((l) => <option key={l.id} value={l.id}>{naam(l)}</option>)}</>
+  return (
+    <>
+      {klassen.map((k) => (
+        <optgroup key={k} label={basis.klas.get(k)?.naam ?? ''}>
+          {perKlas.get(k)!.sort((a, b) => naam(a).localeCompare(naam(b))).map((l) => <option key={l.id} value={l.id}>{naam(l)} · {basis.klas.get(k)?.naam}</option>)}
+        </optgroup>
+      ))}
+    </>
   )
 }

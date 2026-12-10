@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
-import { CalendarPlus, ChevronLeft, ChevronRight, Settings2 } from 'lucide-react'
+import { Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { lessenOpDag, namenVan, type Les } from '../lib/rooster'
 import type { AgendaItem } from '../lib/types'
-import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
+import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, nuInDag, pauzeNa, pauzesTussen, TYPE_META, UREN, vandaag } from '../lib/utils'
 import { ItemDetail, ItemFormulier } from '../components/Items'
 import { LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
@@ -13,13 +13,19 @@ import { OnderwerpVenster } from '../components/Lesonderwerp'
 import { IconKnop, Keuze, Knop, PaginaKop, TypeLabel, VakBlok } from '../components/ui'
 import { LesDetail } from '../components/LesDetail'
 
+const ITEM_ICOON = { taak: ClipboardList, toets: PenLine, meebrengen: Backpack, info: Info }
+
+/** Taak, toets of meebrengen op een tegel: in een volle kleur zodat het meteen opvalt. */
 function ItemChip({ item, klaar, open }: { item: AgendaItem; klaar?: boolean; open: (i: AgendaItem) => void }) {
   const m = TYPE_META[item.type]
+  const Icoon = ITEM_ICOON[item.type]
+  const vol = item.type !== 'info' && !klaar
   return (
     <button onClick={(e) => { e.stopPropagation(); open(item) }}
-      className={cn('block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold', klaar && 'line-through opacity-60')}
-      style={{ background: m.zacht, color: m.kleur }} title={`${m.label}: ${item.titel}`}>
-      <span className="font-bold">{m.label}:</span> {item.titel}{klaar && <span className="sr-only"> (afgewerkt)</span>}
+      className={cn('flex w-full items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] font-semibold leading-tight', vol && 'shadow-sm', klaar && 'line-through opacity-60')}
+      style={vol ? { background: m.kleur, color: 'var(--surface)' } : { background: m.zacht, color: m.kleur }} title={`${m.label}: ${item.titel}`}>
+      <Icoon className="size-3 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate"><span className="font-bold">{m.label}:</span> {item.titel}</span>{klaar && <span className="sr-only"> (afgewerkt)</span>}
     </button>
   )
 }
@@ -61,6 +67,17 @@ export function Agenda() {
     return m
   }, [maandag, groepen, basis, wijz.data, rol, ik.id])
   const uren = UREN()
+  // Live: waar zitten we nu in de dag (elke 30 seconden bijgewerkt)
+  const [, tik] = useState(0)
+  useEffect(() => { const t = setInterval(() => tik((x) => x + 1), 30_000); return () => clearInterval(t) }, [])
+  const nu = nuInDag()
+  const NuLijn = ({ deel, tijd }: { deel: number; tijd: string }) => (
+    <div className="pointer-events-none absolute inset-x-0 z-10 flex items-center" style={{ top: `${Math.min(98, Math.max(2, deel * 100))}%` }} aria-hidden>
+      <span className="-ml-1 size-2.5 shrink-0 rounded-full bg-rood ring-2 ring-surface" />
+      <span className="h-0.5 flex-1 bg-rood" />
+      <span className="mr-1 rounded bg-rood px-1 text-[10px] leading-4 font-semibold text-white num">{tijd}</span>
+    </div>
+  )
 
   const lesOp = (d: string, u: number) => (lessen.get(d) ?? []).filter((l) => l.lesuur === u)
   const itemsBij = (d: string, l: Les) => (items.data ?? []).filter((i) => i.datum === d && i.lesgroep_id === l.lesgroep_id && i.lesuur === l.lesuur)
@@ -186,15 +203,16 @@ export function Agenda() {
         {uren.map((u) => (
           <Fragment key={u}>
           <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0">
-            <div className="px-2 py-2 text-right num">
+            <div className={cn('px-2 py-2 text-right num', nu && 'lesuur' in nu && nu.lesuur === u && dagen.includes(vandaag()) && 'text-rood')}>
               <p className="text-[13px] font-semibold">{LESUREN[u][0]}</p>
-              <p className="text-[11px] text-muted">{u}e</p>
+              <p className={cn('text-[11px]', nu && 'lesuur' in nu && nu.lesuur === u && dagen.includes(vandaag()) ? 'font-semibold' : 'text-muted')}>{nu && 'lesuur' in nu && nu.lesuur === u && dagen.includes(vandaag()) ? 'nu' : `${u}e`}</p>
             </div>
             {dagen.map((d) => {
               const ll = lesOp(d, u)
               return (
                 <div key={d} onClick={() => !ll.length && beheert && klikLes(d, undefined, u)}
-                  className={cn('min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && 'cursor-pointer hover:bg-surface-2/60')}>
+                  className={cn('relative min-h-[64px] border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && 'cursor-pointer hover:bg-surface-2/60')}>
+                  {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ll.map((l) => (
                     <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l, d)}
                       aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${fmt(d, 'EEEE')} ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}
@@ -206,7 +224,7 @@ export function Agenda() {
               )
             })}
           </div>
-          {u !== uren[uren.length - 1] && pauzeNa(u) && <PauzeBalk {...pauzeNa(u)!} className="border-b border-line pl-4" />}
+          {u !== uren[uren.length - 1] && pauzeNa(u) && <PauzeBalk {...pauzeNa(u)!} nu={dagen.includes(vandaag()) && nu && 'pauzeNa' in nu && nu.pauzeNa === u ? nu.tijd : undefined} className="border-b border-line pl-4" />}
           </Fragment>
         ))}
       </div>
@@ -245,12 +263,13 @@ export function Agenda() {
                 {!dagLessen.length && <p className="p-6 text-center text-muted">Geen lessen gepland op deze dag.</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
-                  {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} className="border-b border-line" />)}
-                  <div {...knop(() => klikLes(d, l))} className="flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0"
+                  {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} nu={d === vandaag() && nu && 'pauzeNa' in nu && p.begin <= nu.tijd && nu.tijd < p.einde ? nu.tijd : undefined} className="border-b border-line" />)}
+                  <div {...knop(() => klikLes(d, l))} className={cn('relative flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0', d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === l.lesuur && 'bg-rood-soft/30')}
                     aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}>
+                    {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === l.lesuur && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                     <div className="w-11 shrink-0 self-center text-right num">
                       <p className="text-sm font-semibold">{LESUREN[l.lesuur]?.[0]}</p>
-                      <p className="text-[11px] text-muted">{l.lesuur}e</p>
+                      <p className={cn('text-[11px]', d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === l.lesuur ? 'font-semibold text-rood' : 'text-muted')}>{d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === l.lesuur ? 'nu' : `${l.lesuur}e`}</p>
                     </div>
                     <div className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2', rand(d, l), l.status === 'extra' && 'ring-1 ring-bord')} style={tegelStijl(l, d)}>
                       <div className="min-w-0 flex-1">{lesInhoud(l, d)}</div>

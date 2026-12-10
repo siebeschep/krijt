@@ -57,3 +57,16 @@ export function lessenOpDag(datum: string, lesgroepIds: Iterable<string>, basis:
 
 export const STATUS_LABEL: Record<Les['status'], string> = { normaal: '', vervalt: 'Valt weg', gewijzigd: 'Gewijzigd', extra: 'Extra les' }
 export const namenVan = (les: Les) => les.leerkrachten.map(lkNaam).join(', ') || 'Geen leerkracht'
+
+/** Aantal roosterwijzigingen in een lijst lessen; een verplaatste les (weg + elders) telt als één. */
+export function telWijzigingen(lessen: Les[]) {
+  const gezien = new Set<string>()
+  let n = 0
+  for (const l of lessen) {
+    if (l.status === 'normaal') continue
+    const k = l.wijziging?.koppel
+    if (k) { if (gezien.has(k)) continue; gezien.add(k) }
+    n++
+  }
+  return n
+}

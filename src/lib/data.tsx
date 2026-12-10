@@ -51,6 +51,8 @@ export interface Basis {
   /** geeft dit account les in deze lesgroep (per vak of voor minstens één lesuur)? */
   geeftLes: (lesgroepId: string, profielId: string) => boolean
   mijnLk: (profielId: string) => Leerkracht | undefined
+  /** klastitularissen (leerkracht-ids) per klas */
+  titularissen: Map<string, string[]>
 }
 
 export const lkNaam = (k?: Leerkracht | null) => (k ? `${k.voornaam} ${k.achternaam}`.trim() : '')
@@ -62,7 +64,7 @@ export function useBasis(enabled = true) {
     enabled,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<Basis> => {
-      const [k, v, l, r, p, u, lk, lglk, rlk, pz] = await Promise.all([
+      const [k, v, l, r, p, u, lk, lglk, rlk, pz, kt] = await Promise.all([
         supabase.from('klassen').select('*').order('naam'),
         supabase.from('vakken').select('*').order('naam'),
         supabase.from('lesgroepen').select('*'),
@@ -73,7 +75,10 @@ export function useBasis(enabled = true) {
         supabase.from('lesgroep_leerkrachten').select('lesgroep_id,leerkracht_id'),
         supabase.from('rooster_leerkrachten').select('rooster_id,leerkracht_id'),
         supabase.from('pauzes').select('na_lesuur,naam').order('na_lesuur'),
+        supabase.from('klastitularissen').select('klas_id,leerkracht_id'),
       ])
+      const titularissen = new Map<string, string[]>()
+      for (const x of (kt.error ? [] : kt.data) as { klas_id: string; leerkracht_id: string }[]) titularissen.set(x.klas_id, [...(titularissen.get(x.klas_id) ?? []), x.leerkracht_id])
       const leerkrachten = (lk.error ? [] : lk.data) as Leerkracht[]
       const leerkracht = new Map(leerkrachten.map((x) => [x.id, x]))
       const lesgroepLk = new Map<string, string[]>()
@@ -107,6 +112,7 @@ export function useBasis(enabled = true) {
           return rooster.some((s) => s.lesgroep_id === lg && slotLk.get(s.id)?.includes(mijn.id))
         },
         mijnLk: (pid) => leerkrachten.find((x) => x.profiel_id === pid),
+        titularissen,
       }
     },
   })

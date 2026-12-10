@@ -24,7 +24,7 @@ export function Vakken() {
 
   return (
     <>
-      <PaginaKop titel="Vakken" sub={rol === 'leerkracht' ? 'Jouw lesgroepen. Deel cursusmateriaal, links en notities.' : 'Cursusmateriaal, planning en punten per vak.'} />
+      <PaginaKop titel="Vakken" sub={rol === 'leerkracht' ? 'Jouw lesgroepen. Deel cursusmateriaal, links en notities.' : 'Cursusmateriaal, planning en resultaten per vak.'} />
       {!groepen.length && <Kaart><Leeg titel="Geen vakken" /></Kaart>}
       <div className="space-y-6">
         {groepen.map(([klasId, lijst]) => (
@@ -88,7 +88,7 @@ export function VakDetail() {
         </div>
         {mag && (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Link to={`/punten?lesgroep=${id}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-[15px] font-medium hover:bg-surface-2"><GraduationCap className="size-4" />Punten</Link>
+            <Link to={`/resultaten?lesgroep=${id}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-[15px] font-medium hover:bg-surface-2"><GraduationCap className="size-4" />Resultaten</Link>
             <Knop variant="rand" onClick={() => setItemForm('nieuw')}><Plus className="size-4" />Taak/toets</Knop>
             {beheertVak && <Knop variant="rand" onClick={() => setAanpassen(true)}><Settings2 className="size-4" />Vak aanpassen</Knop>}
           </div>
@@ -96,7 +96,7 @@ export function VakDetail() {
       </div>
 
       <Segment<'materiaal' | 'planning' | 'punten'> label="Onderdeel van het vak" className="mb-4" waarde={tab} kies={setTab}
-        opties={[{ w: 'materiaal', label: 'Materiaal' }, { w: 'planning', label: 'Planning' }, ...(doel ? [{ w: 'punten' as const, label: 'Punten' }] : [])]} />
+        opties={[{ w: 'materiaal', label: 'Materiaal' }, { w: 'planning', label: 'Planning' }, ...(doel ? [{ w: 'punten' as const, label: 'Resultaten' }] : [])]} />
 
       {tab === 'materiaal' && <MapVerkenner lesgroepId={id} mag={mag} vakNaam={vak?.naam ?? ''} klasNaam={klas?.naam ?? ''} />}
 
@@ -113,7 +113,7 @@ export function VakDetail() {
 
       {tab === 'punten' && doel && (
         <Kaart titel="Evaluaties">
-          {evals.isLoading ? <Laden /> : !mijnEvals.length ? <p className="text-sm text-muted">Nog geen punten vrijgegeven.</p> : (
+          {evals.isLoading ? <Laden /> : !mijnEvals.length ? <p className="text-sm text-muted">Nog geen resultaten vrijgegeven.</p> : (
             <ul>
               {mijnEvals.map((e) => {
                 const s = e.scores.find((x) => x.leerling_id === doel.id)?.score ?? null

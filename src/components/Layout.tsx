@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, CalendarDays, FlaskConical, GraduationCap, Home, ListChecks, LogOut, Mail, MoreHorizontal, Search, Settings2, Sparkles, UserRound } from 'lucide-react'
-import { useMij, useOngelezen } from '../lib/data'
+import { useMij } from '../lib/data'
+import { useMeldingen } from '../lib/meldingen'
 import { DEMO, supabase } from '../lib/supabase'
 import type { Rol } from '../lib/types'
 import { cn, naam, ROL_LABEL } from '../lib/utils'
@@ -27,13 +28,13 @@ export const NAV: NavItem[] = [
   { pad: '/', label: 'Vandaag', icoon: Home, rollen: ALLE },
   { pad: '/agenda', label: 'Agenda', icoon: CalendarDays, rollen: ALLE },
   { pad: '/taken', label: 'Taken', icoon: ListChecks, rollen: ['leerling', 'ouder'] },
-  { pad: '/punten', label: 'Punten', icoon: GraduationCap, rollen: ALLE },
+  { pad: '/resultaten', label: 'Resultaten', icoon: GraduationCap, rollen: ALLE },
   { pad: '/berichten', label: 'Berichten', icoon: Mail, rollen: ALLE },
-  { pad: '/vakken', label: 'Vakken', icoon: BookOpen, rollen: ALLE },
+  { pad: '/vakken', label: 'Vakken', icoon: BookOpen, rollen: ['leerling', 'leerkracht', 'admin'] },
   { pad: '/planner', label: 'Studieplanner', icoon: Sparkles, rollen: ['leerling', 'ouder'] },
   { pad: '/beheer', label: 'Beheer', icoon: Settings2, rollen: ['admin'] },
 ]
-const ONDERAAN = ['/', '/agenda', '/punten', '/berichten']
+const ONDERAAN = ['/', '/agenda', '/resultaten', '/berichten']
 
 function KindKiezer() {
   const { rol, kinderen, doel, kiesKind } = useMij()
@@ -50,24 +51,41 @@ function KindKiezer() {
   )
 }
 
-function Badge({ n }: { n: number }) {
-  if (!n) return null
-  return <span className="ml-auto min-w-5 rounded-full bg-rood px-1.5 text-center text-[11px] leading-5 font-semibold text-white num">{n > 99 ? '99+' : n}<span className="sr-only"> ongelezen</span></span>
+/** Het getal naast een pagina: hoeveel er daar nog openstaat. */
+function Badge({ m, className }: { m?: { n: number; uitleg: string }; className?: string }) {
+  if (!m?.n) return null
+  return <span className={cn('min-w-5 rounded-full bg-rood px-1.5 text-center text-[11px] leading-5 font-semibold text-white num', className ?? 'ml-auto')}>{m.n > 99 ? '99+' : m.n}<span className="sr-only"> {m.uitleg}</span></span>
 }
 
 const TITELS: [RegExp, string][] = [
-  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/punten/, 'Punten'], [/^\/berichten/, 'Berichten'],
+  [/^\/$/, 'Vandaag'], [/^\/agenda/, 'Agenda'], [/^\/taken/, 'Taken'], [/^\/resultaten/, 'Resultaten'], [/^\/berichten/, 'Berichten'],
   [/^\/vakken/, 'Vakken'], [/^\/planner/, 'Studieplanner'], [/^\/beheer/, 'Beheer'], [/^\/profiel/, 'Profiel'],
 ]
 
+let gestart = false
+
 export function Layout() {
   const { ik, rol, doel, basis } = useMij()
-  const ongelezen = useOngelezen()
+  const meldingen = useMeldingen()
   const [zoek, setZoek] = useState(false)
   const [meer, setMeer] = useState(false)
   const loc = useLocation()
   const nav = useNavigate()
   const items = NAV.filter((n) => n.rollen.includes(rol))
+
+  // Als app op het beginscherm: na opnieuw opstarten (of na een half uur weg) altijd terug naar Vandaag
+  useEffect(() => {
+    const alsApp = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+    if (!alsApp) return
+    if (!gestart) { gestart = true; if (location.pathname.replace(import.meta.env.BASE_URL, '/').replace(/\/+$/, '') !== '') nav('/', { replace: true }) }
+    let weg = 0
+    const zicht = () => {
+      if (document.visibilityState === 'hidden') weg = Date.now()
+      else if (weg && Date.now() - weg > 30 * 60_000 && !document.querySelector('[role=dialog]')) nav('/', { replace: true })
+    }
+    document.addEventListener('visibilitychange', zicht)
+    return () => document.removeEventListener('visibilitychange', zicht)
+  }, [nav])
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -111,12 +129,12 @@ export function Layout() {
         </div>
         {rol === 'ouder' && <div className="px-3 pt-3"><KindKiezer /></div>}
         <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-3" aria-label="Hoofdmenu">
-          {items.map((n, i) => (
+          {items.map((n) => (
             <NavLink key={n.pad} to={n.pad} end={n.pad === '/'}
               className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors', isActive ? 'bg-bord-soft text-bord' : 'text-muted hover:bg-surface-2 hover:text-ink')}>
               <n.icoon className="size-[18px]" />
               {n.label}
-              {n.pad === '/berichten' ? <Badge n={ongelezen} /> : <kbd className="ml-auto hidden text-[11px] text-muted group-hover:inline" aria-hidden>{i + 1}</kbd>}
+              <Badge m={meldingen[n.pad]} />
             </NavLink>
           ))}
         </nav>
@@ -166,9 +184,7 @@ export function Layout() {
                 <>
                   <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-bord-soft')}><n.icoon className="size-[22px]" aria-hidden /></span>
                   <span className={cn(isActive && 'font-semibold')}>{n.label}</span>
-                  {n.pad === '/berichten' && ongelezen > 0 && (
-                    <span className="absolute top-1.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-rood px-1 text-center text-[10px] leading-4 font-semibold text-white">{ongelezen}<span className="sr-only"> ongelezen</span></span>
-                  )}
+                  <Badge m={meldingen[n.pad]} className="absolute top-1 left-1/2 ml-2.5 !min-w-4 !px-1 !text-[10px] !leading-4" />
                 </>
               )}
             </NavLink>
@@ -176,7 +192,8 @@ export function Layout() {
           <button type="button" onClick={() => setMeer(true)} aria-haspopup="dialog" aria-expanded={meer}
             aria-label={`Meer: ${items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => n.label).join(', ')}, profiel`}
             className={cn('flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium', meerActief ? 'text-bord' : 'text-muted')}>
-            <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', meerActief && 'bg-bord-soft')}><MoreHorizontal className="size-[22px]" aria-hidden /></span>
+            <span className={cn('relative flex h-7 w-12 items-center justify-center rounded-full', meerActief && 'bg-bord-soft')}><MoreHorizontal className="size-[22px]" aria-hidden />
+              {items.some((n) => !ONDERAAN.includes(n.pad) && meldingen[n.pad]) && <span className="absolute top-0 right-2 size-2 rounded-full bg-rood" aria-hidden />}</span>
             <span className={cn(meerActief && 'font-semibold')}>Meer</span>
           </button>
         </div>
@@ -184,7 +201,7 @@ export function Layout() {
 
       <Venster open={meer} sluit={() => setMeer(false)} titel="Alle onderdelen">
         <div className="grid grid-cols-2 gap-2">
-          {items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => <MeerTegel key={n.pad} to={n.pad} icoon={<n.icoon className="size-5" />} label={n.label} />)}
+          {items.filter((n) => !ONDERAAN.includes(n.pad)).map((n) => <MeerTegel key={n.pad} to={n.pad} icoon={<n.icoon className="size-5" />} label={n.label} badge={<Badge m={meldingen[n.pad]} className="absolute top-3 right-3" />} />)}
           <MeerTegel to="/profiel" icoon={<UserRound className="size-5" />} label="Profiel" />
           <button onClick={afmelden} className="flex h-20 flex-col items-start justify-between rounded-2xl bg-surface-2 p-3 text-left font-medium text-rood">
             <LogOut className="size-5" /> Afmelden
@@ -197,10 +214,10 @@ export function Layout() {
   )
 }
 
-function MeerTegel({ to, icoon, label }: { to: string; icoon: ReactNode; label: string }) {
+function MeerTegel({ to, icoon, label, badge }: { to: string; icoon: ReactNode; label: string; badge?: ReactNode }) {
   return (
-    <NavLink to={to} className={({ isActive }) => cn('flex h-20 flex-col items-start justify-between rounded-2xl p-3 font-medium', isActive ? 'bg-bord-soft text-bord ring-2 ring-bord' : 'bg-surface-2')}>
-      {icoon} {label}
+    <NavLink to={to} className={({ isActive }) => cn('relative flex h-20 flex-col items-start justify-between rounded-2xl p-3 font-medium', isActive ? 'bg-bord-soft text-bord ring-2 ring-bord' : 'bg-surface-2')}>
+      {icoon} {label}{badge}
     </NavLink>
   )
 }

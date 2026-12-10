@@ -193,9 +193,12 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
   const magOp = (lg: string) => beheert && (rol === 'admin' || basis.geeftLes(lg, ik.id))
   const mag = magVak && magOp(doelLg)
   const lgLabel = (lg: string) => `${basis.vakVan(lg)?.naam ?? ''} · ${basis.klas.get(basis.lesgroep.get(lg)?.klas_id ?? '')?.naam ?? ''}`
+  // Een map delen kan enkel met klassen waar je hetzelfde vak geeft
+  const vakNaamVan = (lg: string) => (basis.vakVan(lg)?.naam ?? '').trim().toLowerCase()
   const deelKandidaten = (m: VakMap) => {
     const mijnLks = basis.lkVanLesgroep(m.lesgroep_id).map((k) => k.id)
-    return basis.lesgroepen.filter((l) => l.id !== m.lesgroep_id && (rol === 'admin' ? basis.lkVanLesgroep(l.id).some((k) => mijnLks.includes(k.id)) : basis.geeftLes(l.id, ik.id)))
+    return basis.lesgroepen.filter((l) => l.id !== m.lesgroep_id && vakNaamVan(l.id) === vakNaamVan(m.lesgroep_id)
+      && (rol === 'admin' ? basis.lkVanLesgroep(l.id).some((k) => mijnLks.includes(k.id)) : basis.geeftLes(l.id, ik.id)))
       .sort((a, b) => lgLabel(a.id).localeCompare(lgLabel(b.id)))
   }
   const bewaarDelen = async () => {
@@ -366,8 +369,8 @@ export function MapVerkenner({ lesgroepId, mag: magVak, vakNaam, klasNaam }: { l
           const kand = deelKandidaten(deel.map)
           return (
             <fieldset>
-              <legend className="mb-2 text-sm text-muted">Kies in welke andere klassen deze map (met alles erin) ook verschijnt. Wat je erin zet of verandert, zie je overal.</legend>
-              {!kand.length && <p className="rounded-xl bg-surface-2/70 px-3 py-3 text-sm text-muted">Je geeft geen les in andere klassen.</p>}
+              <legend className="mb-2 text-sm text-muted">Kies in welke andere klassen met {basis.vakVan(deel.map.lesgroep_id)?.naam ?? 'hetzelfde vak'} deze map (met alles erin) ook verschijnt. Wat je erin zet of verandert, zie je overal.</legend>
+              {!kand.length && <p className="rounded-xl bg-surface-2/70 px-3 py-3 text-sm text-muted">Je geeft {basis.vakVan(deel.map.lesgroep_id)?.naam ?? 'dit vak'} in geen andere klassen.</p>}
               <ul className="space-y-1">
                 {kand.map((l) => (
                   <li key={l.id}>

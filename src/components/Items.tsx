@@ -8,6 +8,7 @@ import type { AgendaItem, ItemType } from '../lib/types'
 import { cn, dagLabel, datum, iso, LESUREN, minutenTekst, naam, TYPE_META, vandaag } from '../lib/utils'
 import { STANDAARD_TIJD } from '../lib/planner'
 import { Invoer, Keuze, Knop, Segment, Tekstvak, TypeLabel, VakBlok, Veld, Venster, Vinkje, useMeld } from './ui'
+import { LesgroepOpties } from './Rooster'
 
 /** Eén regel in een lijst met taken/toetsen: los vinkje + knop die de details opent. */
 export function ItemRij({ item, klaar, toonDatum, open }: { item: AgendaItem; klaar?: boolean; toonDatum?: boolean; open: (i: AgendaItem) => void }) {
@@ -195,7 +196,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
           opties={(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label }))} />
         <Veld label="Vak en klas">
           <Keuze value={f.lesgroep_id} onChange={(e) => kiesLesgroep(e.target.value)}>
-            {mijn.map((l) => <option key={l.id} value={l.id}>{basis.vak.get(l.vak_id)?.naam} · {basis.klas.get(l.klas_id)?.naam}</option>)}
+            <LesgroepOpties lesgroepen={mijn} />
           </Keuze>
         </Veld>
         <Veld label="Titel" verplicht fout={fout}>

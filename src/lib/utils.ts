@@ -158,6 +158,17 @@ export function huidigLesuur(now = new Date()) {
   return null
 }
 
+/** Waar zitten we nu in de schooldag? Een lesuur met hoe ver het al gevorderd is (0–1), of een pauze na een lesuur. */
+export function nuInDag(now = new Date()): { lesuur: number; deel: number; tijd: string } | { pauzeNa: number; tijd: string } | null {
+  const hm = format(now, 'HH:mm')
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const m = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
+  const uren = Object.entries(LESUREN).map(([u, [b, e]]) => [Number(u), b, e] as const).sort((a, b) => a[0] - b[0])
+  for (const [u, b, e] of uren) if (hm >= b && hm < e) return { lesuur: u, deel: (m - min(b)) / Math.max(1, min(e) - min(b)), tijd: hm }
+  for (let i = 0; i < uren.length - 1; i++) if (hm >= uren[i][2] && hm < uren[i + 1][1]) return { pauzeNa: uren[i][0], tijd: hm }
+  return null
+}
+
 export const ISO_WEEKDAG = (s: string) => {
   const d = datum(s).getDay()
   return d === 0 ? 7 : d
