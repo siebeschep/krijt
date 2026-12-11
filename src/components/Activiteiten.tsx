@@ -6,7 +6,7 @@ import { check, supabase } from '../lib/supabase'
 import type { Activiteit } from '../lib/types'
 import { cn, fmt, ISO_WEEKDAG, jaarLabel, jaarVan, naam, perJaar, plusDagen, vandaag } from '../lib/utils'
 import { klasDoetMee, leerlingDoetMee, opDag, overlaptLesuur, periodeTekst, tijdTekst, wieTekst } from '../lib/activiteiten'
-import { Invoer, Kaart, Knop, Tekstvak, Veld, Venster, useMeld } from './ui'
+import { Schakelaar, Invoer, Kaart, Knop, Tekstvak, Veld, Venster, useMeld } from './ui'
 import { LeerkrachtKiezer } from './Rooster'
 
 /** Activiteiten op een dag die deze gebruiker aanbelangen (bij de directie: voor de gekozen klas, of alle). */
@@ -207,15 +207,13 @@ function ActiviteitVorm({ begin, sluit }: { begin: Vorm; sluit: () => void }) {
           <Veld label="Van"><Invoer type="date" value={f.van} onChange={(e) => setF({ ...f, van: e.target.value, tot: f.tot < e.target.value ? e.target.value : f.tot })} /></Veld>
           <Veld label="Tot en met"><Invoer type="date" value={f.tot} min={f.van} onChange={(e) => setF({ ...f, tot: e.target.value })} /></Veld>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
-            <input type="checkbox" checked={f.heleDag} onChange={(e) => setF({ ...f, heleDag: e.target.checked })} className="size-5 accent-[var(--bord)]" />Hele dag
-          </label>
-          {!f.heleDag && <>
-            <Veld label="Van" className="w-32"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
-            <Veld label="Tot" className="w-32"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
-          </>}
-        </div>
+        <Schakelaar label="Hele dag" aan={f.heleDag} zet={(v) => setF({ ...f, heleDag: v })} />
+        {!f.heleDag && (
+          <div className="grid grid-cols-2 gap-3">
+            <Veld label="Beginuur"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
+            <Veld label="Einduur"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
+          </div>
+        )}
         <Veld label="Plaats (optioneel)"><Invoer value={f.plaats} onChange={(e) => setF({ ...f, plaats: e.target.value })} maxLength={200} placeholder="Bv. Atomium, Brussel" /></Veld>
         <Veld label="Uitleg (optioneel)" hint="Wat meebrengen, vertrek en terugkomst, kostprijs…"><Tekstvak value={f.uitleg} onChange={(e) => setF({ ...f, uitleg: e.target.value })} maxLength={4000} className="min-h-24" /></Veld>
 

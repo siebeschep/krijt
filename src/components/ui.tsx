@@ -186,6 +186,18 @@ export function Veld({ label, hint, fout, children, className, verplicht }: { la
     </Wrapper>
   )
 }
+/** Aan/uit-schakelaar met label (bv. "Hele dag"), even groot als een invulveld */
+export function Schakelaar({ aan, zet, label, uitleg, className }: { aan: boolean; zet: (v: boolean) => void; label: string; uitleg?: string; className?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={aan} onClick={() => zet(!aan)}
+      className={cn('flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-left', className)}>
+      <span className="min-w-0"><span className="block text-sm font-medium">{label}</span>{uitleg && <span className="block text-xs text-muted">{uitleg}</span>}</span>
+      <span aria-hidden className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', aan ? 'bg-bord' : 'bg-surface-2 ring-1 ring-veld ring-inset')}>
+        <span className={cn('absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-sm transition-transform', aan && 'translate-x-5')} />
+      </span>
+    </button>
+  )
+}
 export const Invoer = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(veldStijl, 'h-11', className)} />
 export const Keuze = ({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => (
   <select {...p} className={cn(veldStijl, 'h-11 pr-8', className)}>{children}</select>

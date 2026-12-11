@@ -6,7 +6,7 @@ import { HERHAAL, tijdTekst, useAfsprakenData, useAntwoord, type AfspraakOp } fr
 import { check, supabase } from '../lib/supabase'
 import type { Afspraak, Antwoord, Herhaal } from '../lib/types'
 import { aantal, cn, fmt, jaarLabel, naam, perJaar, vandaag } from '../lib/utils'
-import { Invoer, Keuze, Knop, Tekstvak, Veld, Venster, useMeld } from './ui'
+import { Invoer, Keuze, Knop, Schakelaar, Tekstvak, Veld, Venster, useMeld } from './ui'
 
 export type AfspraakOpen = { a?: Afspraak; datum?: string } | null
 
@@ -147,16 +147,14 @@ function AfspraakBewerken({ a, datum, sluit }: { a?: Afspraak; datum?: string; s
       </>}>
       <div className="space-y-4">
         <Veld label="Titel" verplicht><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} maxLength={120} placeholder="Bv. Tandarts, oudercontact, inhaaltoets" autoFocus={!a} /></Veld>
-        <div className="flex flex-wrap items-end gap-3">
-          <Veld label="Dag" className="min-w-40 flex-1" hint={f.datum && f.datum < vandaag() && f.herhaal === 'nooit' ? 'Die dag is al voorbij.' : undefined}><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Veld label="Dag" className={cn('col-span-2', !f.heleDag && 'sm:col-span-1')} hint={f.datum && f.datum < vandaag() && f.herhaal === 'nooit' ? 'Die dag is al voorbij.' : undefined}><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           {!f.heleDag && <>
-            <Veld label="Van" className="w-32"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
-            <Veld label="Tot" className="w-32"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
+            <Veld label="Van"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
+            <Veld label="Tot"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
           </>}
-          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
-            <input type="checkbox" checked={f.heleDag} onChange={(e) => setF({ ...f, heleDag: e.target.checked })} className="size-5 accent-[var(--bord)]" />Hele dag
-          </label>
         </div>
+        <Schakelaar label="Hele dag" aan={f.heleDag} zet={(v) => setF({ ...f, heleDag: v })} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Veld label="Herhalen">
             <Keuze value={f.herhaal} onChange={(e) => setF({ ...f, herhaal: e.target.value as Herhaal })}>{HERHAAL.map((h) => <option key={h.w} value={h.w}>{h.label}</option>)}</Keuze>
