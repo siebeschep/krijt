@@ -1,0 +1,3 @@
+# Krijt is een afgeschermde schoolportal.
+User-agent: *
+Disallow: /
