@@ -352,7 +352,7 @@ export function Agenda() {
                   {ll.map((l) => (
                     <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l, d)}
                       aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${fmt(d, 'EEEE')} ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}
-                      className={cn('block w-full cursor-pointer rounded-xl px-2', rand(d, l), 'py-1.5 text-left transition-[filter,box-shadow] hover:shadow-sm hover:brightness-[.97]', l.status === 'vervalt' && 'opacity-80', l.status === 'extra' && 'ring-1 ring-bord',
+                      className={cn('block w-full cursor-pointer rounded-xl px-2', rand(d, l), 'py-1.5 text-left hover-tegel', l.status === 'vervalt' && 'opacity-80', l.status === 'extra' && 'ring-1 ring-bord',
                         // Twee lessen op hetzelfde uur (bv. een les valt weg en een andere komt in de plaats): onder elkaar, binnen het lesuur
                         ll.length > 1 && l.status === 'vervalt' && ll.some((x) => x.status !== 'vervalt') ? 'flex-none' : 'flex-auto')}>
                       {lesInhoud(l, d)}
@@ -473,7 +473,8 @@ export function Agenda() {
         wijzig={detail && (rol === 'admin' || basis.lkVanLesgroep(detail.les.lesgroep_id).some((k) => k.profiel_id === ik.id)) ? () => { const x = detail; setDetail(null); setWijzig({ datum: x.datum, les: x.les }) } : undefined} />
       <ItemDetail item={open} klaar={open ? klaar?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setForm({ item: i }) }} />
       <ItemFormulier open={!!form} item={form?.item} standaardDatum={form?.datum} standaardLesgroep={form?.lesgroep} standaardLesuur={form?.lesuur}
-        sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }} />
+        sluit={() => { setForm(null); if (params.get('nieuw')) setParams({}) }}
+        naarAfspraak={(d) => { setForm(null); if (params.get('nieuw')) setParams({}); setAfspraak({ datum: d }) }} />
       {snel && <OnderwerpVenster les={snel.les} datum={snel.datum} sluit={() => setSnel(null)} meer={() => { const x = snel; setSnel(null); setDetail(x) }} />}
       <ActiviteitVenster a={activiteit} sluit={() => setActiviteit(null)} />
       <AfspraakVenster open={afspraak} sluit={() => setAfspraak(null)} />
@@ -564,7 +565,7 @@ function TijdTegel({ d, begin, einde, smal, onClick, label, icoon, titel, sub, c
   return (
     <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label}
       style={{ top: maat?.top, height: maat?.hoogte, visibility: maat ? undefined : 'hidden' }}
-      className={cn('absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left hover:brightness-[.97]', smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5' : 'flex flex-col justify-start py-1', className)}>
+      className={cn('absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left hover-tegel', smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5' : 'flex flex-col justify-start py-1', className)}>
       <p className={cn('flex min-w-0 items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}>{icoon}<span className="truncate">{titel}</span></p>
       <p className="truncate text-[11px] text-muted num">{sub}</p>
     </button>

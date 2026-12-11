@@ -17,7 +17,7 @@ export function AfspraakPil({ x, open, className, zonderUur }: { x: AfspraakOp; 
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); open({ a: x.a, datum: x.datum }) }}
       aria-label={`Afspraak: ${x.a.titel}, ${tijdTekst(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`}
-      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs font-semibold text-ink hover:brightness-95', kleur, className)}>
+      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs font-semibold text-ink hover-tegel', kleur, className)}>
       <CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden />
       {x.a.begin_tijd && !zonderUur && <span className="shrink-0 font-normal text-muted num">{x.a.begin_tijd.slice(0, 5)}</span>}
       <span className="truncate">{x.a.titel}</span>
@@ -155,7 +155,7 @@ function AfspraakBewerken({ a, datum, sluit }: { a?: Afspraak; datum?: string; s
           </>}
         </div>
         <Schakelaar label="Hele dag" aan={f.heleDag} zet={(v) => setF({ ...f, heleDag: v })} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className={cn('grid gap-3', f.herhaal !== 'nooit' && 'sm:grid-cols-2')}>
           <Veld label="Herhalen">
             <Keuze value={f.herhaal} onChange={(e) => setF({ ...f, herhaal: e.target.value as Herhaal })}>{HERHAAL.map((h) => <option key={h.w} value={h.w}>{h.label}</option>)}</Keuze>
           </Veld>
@@ -240,7 +240,7 @@ export function Uitnodigingen({ lijst, open, kanAntwoorden, voor }: { lijst: { a
             </button>
             {kanAntwoorden ? (
               <span className="flex gap-2">
-                <Knop variant="rand" klein onClick={async () => { try { await antwoord(a.id, g.profiel_id, 'nee'); meld(`${a.titel}: je komt niet`) } catch (e) { meld((e as Error).message, true) } }}><X className="size-4" />Nee</Knop>
+                <Knop variant="rand" klein onClick={async () => { try { await antwoord(a.id, g.profiel_id, 'nee'); meld(`${a.titel}: je komt niet`) } catch (e) { meld((e as Error).message, true) } }}><X className="size-4" />Ik kom niet</Knop>
                 <Knop klein onClick={async () => { try { await antwoord(a.id, g.profiel_id, 'ja'); meld(`${a.titel} staat nu in je agenda`) } catch (e) { meld((e as Error).message, true) } }}><Check className="size-4" />Ik kom</Knop>
               </span>
             ) : <span className="text-sm text-muted">{g.antwoord === 'ja' ? 'komt' : g.antwoord === 'nee' ? 'komt niet' : 'nog geen antwoord'}</span>}
@@ -258,7 +258,7 @@ export function AfsprakenLijst({ items, open }: { items: AfspraakOp[]; open: (o:
     <ul className="mb-4 space-y-2" aria-label="Afspraken">
       {items.map((x) => (
         <li key={`${x.a.id}-${x.datum}`}>
-          <button type="button" onClick={() => open({ a: x.a, datum: x.datum })} className={cn('flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:brightness-[.98]', kleur)}>
+          <button type="button" onClick={() => open({ a: x.a, datum: x.datum })} className={cn('flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover-tegel', kleur)}>
             <CalendarHeart className="size-5 shrink-0 text-bord" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{x.a.titel}</span>

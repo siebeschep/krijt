@@ -26,7 +26,7 @@ export function useActiviteitenOp(klasId?: string) {
 export function ActiviteitPil({ a, open, className }: { a: Activiteit; open: (a: Activiteit) => void; className?: string }) {
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); open(a) }}
-      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--krijt)_35%,var(--surface))] px-1.5 py-0.5 text-left text-xs font-semibold text-ink hover:brightness-95', className)}>
+      className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--krijt)_35%,var(--surface))] px-1.5 py-0.5 text-left text-xs font-semibold text-ink hover-tegel', className)}>
       <CalendarRange className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{a.naam}</span>
     </button>
   )

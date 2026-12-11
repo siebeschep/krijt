@@ -282,7 +282,7 @@ export function Vandaag() {
         <ul className="mb-4 space-y-2" aria-label="Activiteiten">
           {binnenkort.map((a) => (
             <li key={a.id}>
-              <button type="button" onClick={() => setActiviteit(a)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--krijt)_22%,var(--surface))] px-4 py-3 text-left hover:brightness-[.98]">
+              <button type="button" onClick={() => setActiviteit(a)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--krijt)_22%,var(--surface))] px-4 py-3 text-left hover-tegel">
                 <CalendarRange className="size-5 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{a.naam}</span>
@@ -373,7 +373,7 @@ export function Vandaag() {
       </div>
 
       <ItemDetail item={open} klaar={open ? klaar?.has(open.id) : false} sluit={() => setOpen(null)} bewerk={(i) => { setOpen(null); setBewerk(i) }} />
-      <ItemFormulier open={!!bewerk} item={bewerk === 'nieuw' ? null : bewerk} sluit={() => setBewerk(null)} />
+      <ItemFormulier open={!!bewerk} item={bewerk === 'nieuw' ? null : bewerk} sluit={() => setBewerk(null)} naarAfspraak={(d) => { setBewerk(null); setAfspraak({ datum: d }) }} />
     </>
   )
 }

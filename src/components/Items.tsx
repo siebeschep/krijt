@@ -114,7 +114,7 @@ export function volgendeLes(lesgroepId: string, rooster: { lesgroep_id: string; 
 }
 
 /** Nieuw item maken of bewerken (leerkracht/directie). */
-export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesgroep, standaardLesuur }: { open: boolean; sluit: () => void; item?: AgendaItem | null; standaardDatum?: string; standaardLesgroep?: string; standaardLesuur?: number }) {
+export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesgroep, standaardLesuur, naarAfspraak }: { open: boolean; sluit: () => void; item?: AgendaItem | null; standaardDatum?: string; standaardLesgroep?: string; standaardLesuur?: number; /** toont de keuze 'Afspraak' (opent het afsprakenvenster) */ naarAfspraak?: (datum: string) => void }) {
   const { basis, lesgroepIds, rol, ik } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
@@ -237,8 +237,9 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
         </>
       }>
       <form onSubmit={bewaar} className="space-y-4">
-        <Segment<ItemType | 'extra'> scroll className="w-full [&>button]:flex-1" waarde={extra ? 'extra' : f.type} kies={(t) => { if (t === 'extra') { setExtra(true); if (!f.lesuur) setF({ ...f, lesuur: '1' }) } else { setExtra(false); setF({ ...f, type: t }) } }}
-          opties={[...(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label })), ...(item ? [] : [{ w: 'extra' as const, label: 'Extra les' }])]} />
+        <Segment<ItemType | 'extra' | 'afspraak'> scroll className="w-full [&>button]:flex-1" waarde={extra ? 'extra' : f.type}
+          kies={(t) => { if (t === 'afspraak') { naarAfspraak?.(f.datum); return } if (t === 'extra') { setExtra(true); if (!f.lesuur) setF({ ...f, lesuur: '1' }) } else { setExtra(false); setF({ ...f, type: t }) } }}
+          opties={[...(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label })), ...(item ? [] : [{ w: 'extra' as const, label: 'Extra les' }]), ...(item || !naarAfspraak ? [] : [{ w: 'afspraak' as const, label: 'Afspraak' }])]} />
         <Veld label="Vak en klas">
           <Keuze value={f.lesgroep_id} onChange={(e) => kiesLesgroep(e.target.value)}>
             <LesgroepOpties lesgroepen={mijn} />
