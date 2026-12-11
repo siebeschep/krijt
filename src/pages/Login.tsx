@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { andereAanmeldingen, DEMO, gebruikAanmelding, supabase, vertaalFout } from '../lib/supabase'
+import { andereAanmeldingen, DEMO, gebruikAanmelding, supabase } from '../lib/supabase'
+import { aanmeldenMet } from '../lib/aanmelden'
 import { Logo } from '../components/Layout'
 import { Invoer, Knop, Veld } from '../components/ui'
 
@@ -60,26 +61,7 @@ export function Login() {
     e?.preventDefault()
     setFout('')
     setBezig(demo ?? 'form')
-    const wie = (demo ?? email).trim()
-    if (!demo && !wie.includes('@')) {
-      // Aanmelden met een gebruikersnaam
-      try {
-        const { data, error } = await supabase.functions.invoke('aanmelden', { body: { gebruikersnaam: wie, wachtwoord: ww } })
-        const r = data as { access_token?: string; refresh_token?: string; error?: string } | null
-        if (r?.access_token && r.refresh_token) {
-          const { error: sErr } = await supabase.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token })
-          if (sErr) setFout(vertaalFout(sErr.message))
-        } else {
-          let bericht = r?.error
-          if (!bericht && error && 'context' in error) { try { bericht = (await (error as { context: Response }).context.json()).error } catch { /* */ } }
-          setFout(bericht ?? 'Gebruikersnaam of wachtwoord klopt niet.')
-        }
-      } catch { setFout('Aanmelden lukte niet. Controleer je internetverbinding.') }
-      setBezig(null)
-      return
-    }
-    const { error } = await supabase.auth.signInWithPassword({ email: wie, password: demo ? DEMO_WACHTWOORD : ww })
-    if (error) setFout(vertaalFout(error.message))
+    setFout((await aanmeldenMet(supabase, demo ?? email, demo ? DEMO_WACHTWOORD : ww)) ?? '')
     setBezig(null)
   }
 

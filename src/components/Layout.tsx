@@ -11,18 +11,11 @@ import { inVolgorde, MAX_BALK, STANDAARD_BALK, useMenu } from '../lib/menu'
 import { Avatar, IconKnop, Venster } from './ui'
 import { Zoeker } from './Zoeker'
 
-export function Logo({ klein }: { klein?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <svg viewBox="0 0 64 64" className={klein ? 'size-8' : 'size-9'} aria-hidden>
-        <rect width="64" height="64" rx="16" fill="var(--bord)" />
-        <path d="M22 16v32M42 17 23.5 33.5M28 29l15 19" fill="none" stroke="var(--bord-ink)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="48" cy="16" r="4" fill="var(--krijt)" />
-      </svg>
-      <span className="text-[19px] font-bold tracking-tight">Krijt</span>
-    </span>
-  )
-}
+import { Logo } from './Logo'
+import { magIets, useRechten } from '../lib/rechten'
+import { useSchool, useSchoolKleur } from '../lib/school'
+import { MededelingBalk } from './Mededeling'
+export { Logo }
 
 export interface NavItem { pad: string; label: string; kort?: string; icoon: typeof Home; rollen: Rol[] }
 export const EXAMENS: NavItem = { pad: '/examens', label: 'Examens', icoon: ClipboardList, rollen: ['leerling', 'leerkracht', 'ouder', 'admin'] }
@@ -38,10 +31,15 @@ export const NAV: NavItem[] = [
   { pad: '/afwezigheden', label: 'Afwezigheden', kort: 'Afwezig', icoon: UserX, rollen: ALLE },
   { pad: '/beheer', label: 'Beheer', icoon: Settings2, rollen: ['admin'] },
 ]
-/** Alles wat je zelf kan ordenen (Vandaag staat altijd eerst). De directie heeft Examens altijd in het menu. */
-export function menuBasis(rol: Rol): NavItem[] {
-  const lijst = NAV.filter((n) => n.pad !== '/' && n.rollen.includes(rol))
-  return rol === 'admin' ? [...lijst.slice(0, -1), EXAMENS, lijst[lijst.length - 1]] : lijst
+/** Alles wat je zelf kan ordenen (Vandaag staat altijd eerst). Beheer opent Krijt Beheer: voor de directie en wie er rechten heeft. */
+export function menuBasis(rol: Rol, beheer = rol === 'admin'): NavItem[] {
+  const lijst = NAV.filter((n) => n.pad !== '/' && n.pad !== '/beheer' && n.rollen.includes(rol))
+  return beheer ? [...lijst, NAV.find((n) => n.pad === '/beheer')!] : lijst
+}
+/** Heeft deze leerkracht rechten in Krijt Beheer? (de directie altijd) */
+export function useBeheerToegang(rol: Rol) {
+  const r = useRechten(rol === 'leerkracht')
+  return rol === 'admin' || magIets(r.data)
 }
 
 function KindKiezer() {
@@ -82,16 +80,19 @@ export function Layout() {
   // Examenmodus: enkel Examens komt naar voren (ook onderaan op de gsm); Taken verdwijnt tijdens de examens
   const examen = huidigeExamenperiode(basis, rol === 'leerkracht' ? 21 : 14, rol === 'leerkracht')
   const { menu } = useMenu(ik.id)
+  const beheer = useBeheerToegang(rol)
+  const school = useSchool().data
+  useSchoolKleur()
   const examenVoor = rol !== 'admin' && !!examen
   const items = useMemo(() => {
-    let rest = menuBasis(rol)
+    let rest = menuBasis(rol, beheer)
     if (examen && rol !== 'admin') {
       const tijdens = examen.van <= vandaag() && examen.lessen_verbergen && examen.gepubliceerd
       rest = rest.filter((n) => !(tijdens && n.pad === '/taken'))
     }
     rest = inVolgorde(rest, menu?.volgorde ?? [])
     return [NAV[0], ...(examen && rol !== 'admin' ? [EXAMENS] : []), ...rest]
-  }, [rol, examen, menu])
+  }, [rol, examen, menu, beheer])
   // Onderbalk op de gsm: Vandaag, jouw gekozen knoppen (max. 4) en Meer
   const onderaan = useMemo(() => {
     const keuze = new Set([...(menu?.balk ?? STANDAARD_BALK), ...(examenVoor ? ['/examens'] : [])])
@@ -204,7 +205,10 @@ export function Layout() {
       <a href="#inhoud" className="sr-only-focus fixed top-2 left-2 z-[70] rounded-xl bg-bord px-4 py-2 font-medium text-bord-ink">Naar de inhoud</a>
       {/* Zijbalk (laptop) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 print:!hidden flex-col border-r border-line bg-surface md:flex">
-        <div className="px-5 pt-5 pb-4"><Logo /></div>
+        <div className="px-5 pt-5 pb-4">
+          <Logo />
+          {school && <p className="mt-2 flex items-center gap-2 truncate text-xs font-medium text-muted" title={school.naam}>{school.logo && <img src={school.logo} alt="" className="size-5 rounded bg-white object-contain" />}<span className="truncate">{school.naam}</span></p>}
+        </div>
         <div className="px-3">
           <button onClick={() => setZoek(true)} className="flex h-10 w-full items-center gap-2 rounded-xl border border-line bg-bg px-3 text-sm text-muted hover:text-ink">
             <Search className="size-4 shrink-0" /> <span className="truncate">Zoeken…</span>
@@ -255,6 +259,7 @@ export function Layout() {
             <span><b className="font-semibold text-ink">Demo-omgeving.</b> Alle namen, punten en berichten zijn fictief.</span>
           </p>
         )}
+        <MededelingBalk className="mb-4 print:hidden" />
         <Outlet />
       </main>
 

@@ -31,8 +31,10 @@ jobs:
           # Publieke (publishable) sleutel: mag in de code staan, de database is beveiligd met RLS.
           VITE_SUPABASE_URL: https://ylqivmrhqqooypvlcocz.supabase.co
           VITE_SUPABASE_KEY: sb_publishable_gZXXRA6OtMO9Ikr1QW7BdQ_WT4XSnKm
-      # Elke pagina (bv. /krijt/agenda) moet de app laden, ook bij vernieuwen.
-      - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
+      # Elke pagina (bv. /krijt/agenda) moet de juiste app laden, ook bij vernieuwen (ook /krijt/beheer/… en /krijt/platform/…).
+      - run: node scripts/404.mjs && touch dist/.nojekyll
+        env:
+          VITE_BASE: /krijt/
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

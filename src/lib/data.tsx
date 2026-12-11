@@ -196,8 +196,10 @@ export const useMij = () => {
   return m
 }
 
-export function MijProvider({ uid, children, laden, geenProfiel }: {
+export function MijProvider({ uid, children, laden, geenProfiel, alsBeheer }: {
   uid: string; children: ReactNode; laden: ReactNode; geenProfiel: ReactNode
+  /** In de beheer-app: alles tonen zoals voor de directie (wat je mag aanpassen, bepaalt de databank) */
+  alsBeheer?: boolean
 }) {
   const basis = useBasis()
   const qc = useQueryClient()
@@ -230,6 +232,9 @@ export function MijProvider({ uid, children, laden, geenProfiel }: {
     if (ik.rol === 'leerling') doel = ik
     if (ik.rol === 'ouder') doel = kinderen.find((k) => k.id === kindId) ?? kinderen[0] ?? null
     let lesgroepIds: string[] = []
+    if (alsBeheer) return {
+      ik, rol: 'admin' as Rol, basis: b, doel: null, kinderen: [], lesgroepIds: b.lesgroepen.map((l) => l.id), beheert: true, kiesKind: () => {},
+    }
     if (doel) lesgroepIds = b.lesgroepen.filter((l) => l.klas_id === doel!.klas_id).map((l) => l.id)
     else if (ik.rol === 'leerkracht') lesgroepIds = b.lesgroepen.filter((l) => b.geeftLes(l.id, ik.id)).map((l) => l.id)
     else if (ik.rol === 'admin') lesgroepIds = b.lesgroepen.map((l) => l.id)
@@ -241,7 +246,7 @@ export function MijProvider({ uid, children, laden, geenProfiel }: {
         try { localStorage.setItem('krijt-kind', id) } catch { /* geen opslag */ }
       },
     }
-  }, [basis.data, ik, kids.data, kindId])
+  }, [basis.data, ik, kids.data, kindId, alsBeheer])
 
   if (basis.isError) return <>{geenProfiel}</>
   if (basis.isLoading || (ik?.rol === 'ouder' && kids.isLoading)) return <>{laden}</>

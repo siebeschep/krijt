@@ -1,71 +1,37 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, KeyRound, Pencil, Pin, PinOff, Plus, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { ChevronRight, KeyRound, Lock, LockOpen, Pencil, Pin, PinOff, Plus, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { lkNaam, lkNamen, useMij, usePrikbord } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
+import { gebruikersApi, type Account, type AccountLijst } from '../lib/gebruikers'
 import type { Leerkracht, Profiel, Rol } from '../lib/types'
-import { aantal, cn, DAGEN_KORT, volleNaam, jaarLabel, klasVolgorde, LESUREN, perJaar, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, UREN } from '../lib/utils'
-import { RoosterBeheer } from './RoosterBeheer'
+import { aantal, cn, DAGEN_KORT, volleNaam, jaarLabel, klasVolgorde, LESUREN, perJaar, naam, opsomming, relTijd, ROL_LABEL, ROL_MEERVOUD, startNieuw, UREN } from '../lib/utils'
 import { KlasOpties, LeerkrachtKiezer } from '../components/Rooster'
 import { VakBewerken } from '../components/VakBewerken'
-import { OnderwerpOverzicht } from '../components/OnderwerpOverzicht'
-import { VakantieBeheer } from '../components/VakantieBeheer'
-import { RapportBeheer } from '../components/RapportBeheer'
-import { ActiviteitBeheer } from '../components/Activiteiten'
 import { schoonGebruikersnaam } from '../components/Gebruikersnaam'
 import { Avatar, Invoer, Kaart, Keuze, Knop, Laden, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
 
-async function gebruikersApi(body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke('gebruikers', { body })
-  if (error) {
-    let msg = error.message
-    try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg } catch { /* */ }
-    throw new Error(msg)
-  }
-  return data
-}
 const ROLLEN: Rol[] = ['leerling', 'leerkracht', 'ouder', 'admin']
 const wachtwoordVoorstel = () => {
   const w = ['krijt', 'bord', 'pen', 'les', 'map', 'boek', 'quiz', 'atlas', 'gom', 'passer']
   return `${w[Math.floor(Math.random() * w.length)]}-${w[Math.floor(Math.random() * w.length)]}-${Math.floor(100 + Math.random() * 900)}`
 }
 
-type Tab = 'mensen' | 'leerkrachten' | 'rooster' | 'klassen' | 'rapporten' | 'vakanties' | 'activiteiten' | 'onderwerpen' | 'prikbord'
-
-export function Beheer() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === '#rooster' ? 'rooster' : location.hash === '#onderwerpen' ? 'onderwerpen' : location.hash === '#rapporten' ? 'rapporten' : location.hash === '#vakanties' ? 'vakanties' : location.hash === '#activiteiten' ? 'activiteiten' : 'mensen'))
-  return (
-    <>
-      <PaginaKop titel="Beheer" sub="Accounts, lessenrooster, klassen, vakken, rapporten, vakanties, activiteiten, lesonderwerpen en het prikbord van de school." />
-      <div className="mb-4"><Segment<Tab> scroll label="Onderdeel van beheer" waarde={tab} kies={setTab} opties={[{ w: 'mensen', label: 'Accounts' }, { w: 'leerkrachten', label: 'Leerkrachten' }, { w: 'rooster', label: 'Lessenrooster' }, { w: 'klassen', label: 'Klassen en vakken' }, { w: 'rapporten', label: 'Rapporten' }, { w: 'vakanties', label: 'Vakanties' }, { w: 'activiteiten', label: 'Activiteiten' }, { w: 'onderwerpen', label: 'Lesonderwerpen' }, { w: 'prikbord', label: 'Prikbord' }]} /></div>
-      {tab === 'mensen' && <Gebruikers />}
-      {tab === 'leerkrachten' && <Leerkrachten />}
-      {tab === 'rooster' && <RoosterBeheer />}
-      {tab === 'klassen' && <Klassen />}
-      {tab === 'rapporten' && <RapportBeheer />}
-      {tab === 'vakanties' && <VakantieBeheer />}
-      {tab === 'activiteiten' && <ActiviteitBeheer />}
-      {tab === 'onderwerpen' && <OnderwerpOverzicht />}
-      {tab === 'prikbord' && <PrikbordBeheer />}
-    </>
-  )
-}
-
 /* ───────── Gebruikers ───────── */
-type Account = { id: string; email: string; gebruikersnaam?: string; aangemaakt: string; voornaam: string; achternaam: string; heeftRol?: boolean; startwachtwoord?: boolean }
 type Doel = { soort: 'nieuw' } | { soort: 'bewerk'; p: Profiel } | { soort: 'rol'; a: Account }
 
-function Gebruikers() {
+export function Gebruikers() {
   const { basis } = useMij()
   const [zoek, setZoek] = useState('')
   const [rol, setRol] = useState<'alle' | Rol>('alle')
-  const [doel, setDoel] = useState<Doel | null>(null)
-  const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as { emails: Record<string, string>; gebruikersnamen?: Record<string, string>; accounts?: Account[] }, staleTime: 60_000 })
+  const [doel, setDoel] = useState<Doel | null>(() => (startNieuw() ? { soort: 'nieuw' } : null))
+  const accounts = useQuery({ queryKey: ['emails'], queryFn: async () => (await gebruikersApi({ actie: 'emails' })) as AccountLijst, staleTime: 60_000 })
   const emails = accounts.data?.emails
   const gnamen = accounts.data?.gebruikersnamen
   const kinderen = useQuery({ queryKey: ['ouder_kind_alle'], queryFn: async () => check(await supabase.from('ouder_kind').select('*')) as { ouder_id: string; kind_id: string }[] })
   const zonderRol = basis.profielen.length ? (accounts.data?.accounts ?? []).filter((a) => !basis.profiel.has(a.id)) : []
   const startww = new Set((accounts.data?.accounts ?? []).filter((a) => a.startwachtwoord).map((a) => a.id))
+  const geblokkeerd = new Set((accounts.data?.accounts ?? []).filter((a) => a.geblokkeerd).map((a) => a.id))
 
   const lijst = useMemo(() => {
     const t = zoek.trim().toLowerCase()
@@ -104,17 +70,26 @@ function Gebruikers() {
       )}
 
       <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <li aria-hidden className="hidden border-b border-line bg-surface-2/60 px-4 py-2 text-[11px] font-semibold tracking-wide text-muted uppercase lg:grid lg:gap-4 lg:grid-cols-[minmax(0,2.2fr)_100px_minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,1.1fr)_16px]">
+          <span className="pl-11">Naam</span><span>Rol</span><span>Klas of kinderen</span><span>E-mailadres</span><span>Gebruikersnaam</span><span />
+        </li>
         {lijst.map((p) => {
           const kids = kidsVan(p.id).map((k) => basis.profiel.get(k)?.voornaam).filter(Boolean)
           const extra = p.rol === 'ouder' ? kids.join(', ') : p.rol === 'leerling' ? basis.klas.get(p.klas_id ?? '')?.naam ?? 'geen klas' : ''
           return (
             <li key={p.id} className="border-b border-line last:border-0">
-              <button type="button" onClick={() => setDoel({ soort: 'bewerk', p })} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2/60" aria-label={`${naam(p)} bewerken`}>
+              <button type="button" onClick={() => setDoel({ soort: 'bewerk', p })} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2/60 lg:grid lg:min-h-14 lg:gap-4 lg:grid-cols-[minmax(0,2.2fr)_100px_minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,1.1fr)_16px]" aria-label={`${naam(p)} bewerken`}>
+                <span className="flex min-w-0 flex-1 items-center gap-3">
                 <Avatar p={p} klein />
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2"><span className="truncate font-medium">{naam(p)}</span>{startww.has(p.id) && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-semibold text-muted" title="Heeft nog geen eigen wachtwoord gekozen">Startwachtwoord</span>}</span>
-                  <span className="block truncate text-xs text-muted">{[ROL_LABEL[p.rol], extra, emails?.[p.id], gnamen?.[p.id] && `@${gnamen[p.id]}`].filter(Boolean).join(' · ')}</span>
+                  <span className="flex items-center gap-2"><span className="truncate font-medium">{naam(p)}</span>{startww.has(p.id) && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-semibold text-muted" title="Heeft nog geen eigen wachtwoord gekozen">Startwachtwoord</span>}{geblokkeerd.has(p.id) && <span className="shrink-0 rounded-md bg-rood-soft px-1.5 py-px text-[11px] font-semibold text-rood">Geblokkeerd</span>}</span>
+                  <span className="block truncate text-xs text-muted lg:hidden">{[ROL_LABEL[p.rol], extra, emails?.[p.id], gnamen?.[p.id] && `@${gnamen[p.id]}`].filter(Boolean).join(' · ')}</span>
                 </span>
+                </span>
+                <span className="hidden truncate text-sm lg:block">{ROL_LABEL[p.rol]}</span>
+                <span className="hidden truncate text-sm text-muted lg:block">{extra || '–'}</span>
+                <span className="hidden truncate text-sm text-muted lg:block">{emails?.[p.id] || '–'}</span>
+                <span className="hidden truncate text-sm text-muted lg:block">{gnamen?.[p.id] ? `@${gnamen[p.id]}` : '–'}</span>
                 <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
               </button>
             </li>
@@ -127,14 +102,15 @@ function Gebruikers() {
       <GebruikerFormulier doel={doel} sluit={() => setDoel(null)}
         email={doel?.soort === 'bewerk' ? emails?.[doel.p.id] : doel?.soort === 'rol' ? doel.a.email : undefined}
         gebruikersnaam={doel?.soort === 'bewerk' ? gnamen?.[doel.p.id] : doel?.soort === 'rol' ? doel.a.gebruikersnaam : undefined}
-        kinderen={doel?.soort === 'bewerk' ? kidsVan(doel.p.id) : []} />
+        kinderen={doel?.soort === 'bewerk' ? kidsVan(doel.p.id) : []}
+        geblokkeerd={doel?.soort === 'bewerk' && geblokkeerd.has(doel.p.id)} />
     </>
   )
 }
 
 const normNaam = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ')
 
-function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { doel: Doel | null; sluit: () => void; email?: string; gebruikersnaam?: string; kinderen: string[] }) {
+function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen, geblokkeerd }: { doel: Doel | null; sluit: () => void; email?: string; gebruikersnaam?: string; kinderen: string[]; geblokkeerd?: boolean }) {
   const { basis, ik } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
@@ -217,18 +193,36 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
       sluit()
     } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
   }
-  const magWissen = doel && doel.soort !== 'nieuw' && !(doel.soort === 'bewerk' && doel.p.id === ik.id)
+  const blokkeer = async () => {
+    if (!profiel) return
+    setBezig(true)
+    try {
+      await gebruikersApi({ actie: 'blokkeer', id: profiel.id, aan: !geblokkeerd })
+      await qc.invalidateQueries({ queryKey: ['emails'] })
+      meld(geblokkeerd ? `${naam(profiel)} kan weer aanmelden` : `${naam(profiel)} is geblokkeerd en kan niet meer aanmelden`)
+      sluit()
+    } catch (e) { meld((e as Error).message, true) } finally { setBezig(false) }
+  }
+  // Enkel de directie beheert directie-accounts
+  const directie = ik.rol === 'admin'
+  const rollen = directie ? ROLLEN : ROLLEN.filter((r) => r !== 'admin')
+  const vergrendeld = !directie && profiel?.rol === 'admin'
+  const magWissen = doel && doel.soort !== 'nieuw' && !(doel.soort === 'bewerk' && doel.p.id === ik.id) && !vergrendeld
   const titel = !doel ? '' : doel.soort === 'nieuw' ? 'Nieuwe gebruiker' : doel.soort === 'rol' ? 'Rol geven' : `${naam(doel.p)} bewerken`
 
   return (
     <>
       <Venster open={!!doel && !wis} sluit={sluit} titel={titel}
         voet={<>
-          {magWissen && <Knop variant="kaal" className="mr-auto px-3 text-rood" onClick={() => setWis(true)} aria-label="Gebruiker verwijderen"><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
+          {magWissen && <Knop variant="kaal" className="px-3 text-rood" onClick={() => setWis(true)} aria-label="Gebruiker verwijderen"><Trash2 className="size-4" /><span className="hidden sm:inline">Verwijderen</span></Knop>}
+          {magWissen && profiel && <Knop variant="kaal" className="mr-auto px-3" onClick={blokkeer} bezig={bezig} aria-label={geblokkeerd ? 'Deblokkeren' : 'Blokkeren'}>{geblokkeerd ? <LockOpen className="size-4" /> : <Lock className="size-4" />}<span className="hidden sm:inline">{geblokkeerd ? 'Deblokkeren' : 'Blokkeren'}</span></Knop>}
+          {!magWissen && <span className="mr-auto" />}
           <Knop variant="rand" onClick={sluit}>Annuleren</Knop>
-          <Knop onClick={bewaar} bezig={bezig}>{doel?.soort === 'nieuw' ? 'Account maken' : 'Opslaan'}</Knop>
+          <Knop onClick={bewaar} bezig={bezig} disabled={vergrendeld}>{doel?.soort === 'nieuw' ? 'Account maken' : 'Opslaan'}</Knop>
         </>}>
         <form onSubmit={(e) => { e.preventDefault(); bewaar() }} className="space-y-4">
+          {vergrendeld && <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm text-muted">Dit is een directie-account. Enkel de directie kan het aanpassen.</p>}
+          {geblokkeerd && <p className="rounded-xl bg-rood-soft px-3 py-2 text-sm text-rood">Dit account is geblokkeerd: deze persoon kan niet aanmelden.</p>}
           <div className="grid grid-cols-2 gap-3">
             <Veld label="Voornaam" verplicht><Invoer value={f.voornaam} onChange={(e) => setF({ ...f, voornaam: e.target.value })} autoComplete="off" /></Veld>
             <Veld label="Achternaam"><Invoer value={f.achternaam} onChange={(e) => setF({ ...f, achternaam: e.target.value })} autoComplete="off" /></Veld>
@@ -244,7 +238,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
           <div className="grid grid-cols-2 gap-3">
             <Veld label="Rol">
               <Keuze value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value as Rol })}>
-                {ROLLEN.map((r) => <option key={r} value={r}>{ROL_LABEL[r]}</option>)}
+                {(vergrendeld ? ROLLEN : rollen).map((r) => <option key={r} value={r}>{ROL_LABEL[r]}</option>)}
               </Keuze>
             </Veld>
             {f.rol === 'leerling' && (
@@ -319,7 +313,7 @@ function GebruikerFormulier({ doel, sluit, email, gebruikersnaam, kinderen }: { 
 }
 
 /* ───────── Leerkrachten (met of zonder account) ───────── */
-function Leerkrachten() {
+export function Leerkrachten() {
   const { basis } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
@@ -589,7 +583,7 @@ function LeerkrachtOpdracht({ lkId }: { lkId: string }) {
 /* ───────── Klassen, vakken, lesgroepen ───────── */
 const NIEUW = '__nieuw'
 
-function Klassen() {
+export function Klassen() {
   const { basis } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
@@ -761,7 +755,7 @@ function Klassen() {
 }
 
 /* ───────── Prikbord ───────── */
-function PrikbordBeheer() {
+export function PrikbordBeheer() {
   const prik = usePrikbord()
   const qc = useQueryClient()
   const meld = useMeld()

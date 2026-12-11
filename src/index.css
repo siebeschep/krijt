@@ -140,3 +140,7 @@ input[type='checkbox']:disabled { opacity: .5; cursor: default; }
 /* Groter tikvlak voor kleine knoppen en tekstlinks, zonder dat de opmaak verschuift */
 .tikvlak { position: relative; }
 .tikvlak::after { content: ''; position: absolute; inset: -10px -8px; }
+
+/* Eigen kleur van de school (ingesteld in het platform) als accent */
+:root.schoolkleur:not(.beheer):not(.platform) { --bord: var(--school); --bord-soft: var(--school-zacht); }
+:root.schoolkleur.dark:not(.beheer):not(.platform) { --bord: var(--school-donker); --bord-ink: #0c100f; --bord-soft: var(--school-donker-zacht); }

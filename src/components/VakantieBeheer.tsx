@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
-import { aantal, cn, fmt, LESUREN, UREN, vandaag } from '../lib/utils'
+import { aantal, cn, fmt, LESUREN, UREN, startNieuw, vandaag } from '../lib/utils'
 import { Invoer, Kaart, Keuze, Knop, Veld, Venster, useMeld } from './ui'
 
 type Vakantie = { id: string; naam: string; van: string; tot: string; vanaf_lesuur?: number | null }
@@ -28,7 +28,7 @@ export function VakantieBeheer() {
   const { basis } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
-  const [open, setOpen] = useState<Partial<Vakantie> | null>(null)
+  const [open, setOpen] = useState<Partial<Vakantie> | null>(() => (startNieuw() ? { naam: '', van: vandaag(), tot: vandaag() } : null))
   const [bezig, setBezig] = useState(false)
   const lijst = basis.vakanties
   const ververs = () => qc.invalidateQueries({ queryKey: ['basis'] })

@@ -1,0 +1,36 @@
+/* Krijt Platform: grafiet en indigo, apart van de scholen */
+:root.platform {
+  --bg: #f3f2f7;
+  --surface: #ffffff;
+  --surface-2: #ecebf3;
+  --line: #dedce8;
+  --ink: #15131f;
+  --muted: #5d5a6e;
+  --bord: #4f3fc9;
+  --bord-ink: #ffffff;
+  --bord-soft: #e8e5fb;
+  --zijbalk: #17142a;
+  --zijbalk-ink: #cfcbe3;
+  --zijbalk-zacht: #8f89ad;
+  --goed: #1f7a4d;
+}
+:root.platform.dark {
+  --bg: #0d0b16;
+  --surface: #151223;
+  --surface-2: #1d1a2f;
+  --line: #2a2640;
+  --ink: #ecebf4;
+  --muted: #9a95b4;
+  --bord: #a597ff;
+  --bord-ink: #160f3d;
+  --bord-soft: #251f4a;
+  --zijbalk: #08070f;
+  --zijbalk-ink: #cfcbe3;
+  --zijbalk-zacht: #857fa3;
+  --goed: #5fd39a;
+}
+:root.platform body { background: var(--zijbalk); }
+:root.platform #root { background: var(--bg); }
+@media (min-width: 768px) { :root.platform body { background: var(--bg); } }
+.zijbalk { background: var(--zijbalk); color: var(--zijbalk-ink); }
+.zijbalk :focus-visible { outline-color: #b9adff; }

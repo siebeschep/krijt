@@ -5,7 +5,7 @@ import { inVolgorde, MAX_BALK, STANDAARD_BALK, useMenu, type Menu } from '../lib
 import { vertaalFout } from '../lib/supabase'
 import { cn } from '../lib/utils'
 import { huidigeExamenperiode } from '../lib/examens'
-import { EXAMENS, menuBasis } from './Layout'
+import { EXAMENS, menuBasis, useBeheerToegang } from './Layout'
 import { IconKnop, Kaart, Knop, Segment, useMeld } from './ui'
 
 /** Profiel → Menu: volgorde kiezen (pijltjes of slepen) en welke knoppen onderaan op de gsm staan. */
@@ -13,7 +13,7 @@ export function MenuKaart() {
   const { ik, rol, basis: schoolBasis } = useMij()
   const { menu, bron, bewaar } = useMenu(ik.id)
   const meld = useMeld()
-  const basis = menuBasis(rol)
+  const basis = menuBasis(rol, useBeheerToegang(rol))
   const [waar, setWaar] = useState<'account' | 'toestel'>(bron)
   useEffect(() => setWaar(bron), [bron])
   const [stem, setStem] = useState('')

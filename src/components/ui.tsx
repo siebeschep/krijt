@@ -4,13 +4,19 @@ import { X, Loader2, Check } from 'lucide-react'
 import { cn, initialen, TYPE_META } from '../lib/utils'
 import type { ItemType, Profiel, Vak } from '../lib/types'
 
+/* ───────── Beheer-app: eigen paginakop, en onderdelen die je enkel mag bekijken ───────── */
+export const BeheerCtx = createContext<{ kop?: boolean; lezen?: boolean }>({})
+
 /* ───────── Knoppen ───────── */
 type KnopVariant = 'primair' | 'zacht' | 'rand' | 'kaal' | 'gevaar'
 export function Knop({ variant = 'primair', klein, bezig, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: KnopVariant; klein?: boolean; bezig?: boolean }) {
+  // Enkel bekijken: knoppen die iets bewaren, maken of wissen werken niet
+  const lezen = useContext(BeheerCtx).lezen && (variant === 'primair' || variant === 'gevaar' || p.type === 'submit')
   return (
     <button
       {...p}
-      disabled={p.disabled || bezig}
+      title={lezen ? 'Je kan dit onderdeel enkel bekijken' : p.title}
+      disabled={p.disabled || bezig || lezen}
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors select-none disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap',
         klein ? 'h-9 px-3 text-sm' : 'h-11 px-4 text-[15px]',
@@ -53,6 +59,8 @@ export function Kaart({ titel, actie, children, className, padding = true }: { t
 }
 
 export function PaginaKop({ titel, sub, acties }: { titel: ReactNode; sub?: ReactNode; acties?: ReactNode }) {
+  // In de beheer-app staat de titel al in de bovenbalk: enkel de knoppen blijven
+  if (useContext(BeheerCtx).kop === false) return acties ? <div className="mb-4 flex flex-wrap justify-end gap-2">{acties}</div> : null
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>

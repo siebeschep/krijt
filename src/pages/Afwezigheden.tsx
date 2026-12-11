@@ -4,9 +4,10 @@ import { Paperclip, Plus, Trash2, UserX } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Afwezigheid, Profiel } from '../lib/types'
-import { cn, fmt, huidigLesuur, ISO_WEEKDAG, LESUREN, naam, plusDagen, ROL_LABEL, UREN, vandaag } from '../lib/utils'
+import { cn, fmt, huidigLesuur, ISO_WEEKDAG, LESUREN, naam, plusDagen, ROL_LABEL, startNieuw, UREN, vandaag } from '../lib/utils'
 import { REDEN, STATUS_AFW, telAfwezig, useAfwezigheden, useLive } from '../lib/resultaten'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, Veld, Venster, useMeld } from '../components/ui'
+import { BeheerKaart, useInBeheerApp } from '../components/NaarBeheer'
 import { KlasOpties } from '../components/Rooster'
 
 const uurTekst = (a: Afwezigheid) => (a.lesuur == null ? 'Hele dag' : `${a.lesuur}e uur`)
@@ -27,7 +28,9 @@ async function openAttest(pad: string) {
 
 export function Afwezigheden() {
   const { rol } = useMij()
+  const inBeheer = useInBeheerApp()
   useLive(['afwezigheden'], ['afwezigheden'])
+  if (rol === 'admin' && !inBeheer) return <BeheerKaart titel="Afwezigheden" pad="afwezigheden" tekst="Meldingen wettigen en afwezigheden invoeren doe je in Krijt Beheer." />
   if (rol === 'admin') return <AfwezighedenDirectie />
   if (rol === 'leerkracht') return <AfwezighedenLeerkracht />
   return <AfwezighedenLeerling />
@@ -198,7 +201,7 @@ function AfwezighedenDirectie() {
   const [tab, setTab] = useState<'wettigen' | 'dag' | 'leerling'>('wettigen')
   const [dag, setDag] = useState(vandaag())
   const [leerlingId, setLeerlingId] = useState('')
-  const [nieuw, setNieuw] = useState(false)
+  const [nieuw, setNieuw] = useState(startNieuw)
   const jaar = schooljaar()
   const teWettigen = useTeWettigen()
   const perDag = useAfwezigheden(dag, dag)

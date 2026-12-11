@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl-BE" class="beheer">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/beheer/icoon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1b2d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Krijt Beheer" />
+    <meta name="description" content="Krijt Beheer – accounts, rooster, klassen, examens, afwezigheden en rapporten van de school." />
+    <link rel="manifest" href="/beheer/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/beheer/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Krijt Beheer</title>
+    <script>
+      try {
+        const t = localStorage.getItem('krijt-thema');
+        if (t === 'donker' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/beheer/main.tsx"></script>
+  </body>
+</html>

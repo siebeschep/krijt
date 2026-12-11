@@ -1,0 +1,37 @@
+/* Krijt Beheer: eigen kleuren (donkerblauw en leisteen). De onderdelen uit Krijt nemen ze vanzelf over. */
+:root.beheer {
+  --bg: #f1f4f8;
+  --surface: #ffffff;
+  --surface-2: #eaeef4;
+  --line: #dbe1ea;
+  --ink: #0f172a;
+  --muted: #566176;
+  --bord: #1d4e89;
+  --bord-ink: #ffffff;
+  --bord-soft: #e0e9f5;
+  --zijbalk: #0f1b2d;
+  --zijbalk-ink: #c7d2e3;
+  --zijbalk-zacht: #8797b0;
+}
+:root.beheer.dark {
+  --bg: #0a111d;
+  --surface: #101a2a;
+  --surface-2: #172235;
+  --line: #233049;
+  --ink: #e5ebf4;
+  --muted: #8f9cb2;
+  --bord: #74a6e6;
+  --bord-ink: #06142a;
+  --bord-soft: #15294a;
+  --zijbalk: #070d18;
+  --zijbalk-ink: #c7d2e3;
+  --zijbalk-zacht: #7f8ea8;
+}
+:root.beheer body { background: var(--zijbalk); }
+:root.beheer #root { background: var(--bg); }
+@media (min-width: 768px) { :root.beheer body { background: var(--bg); } }
+.zijbalk { background: var(--zijbalk); color: var(--zijbalk-ink); }
+.zijbalk :focus-visible { outline-color: #9cc1f0; }
+@keyframes opschuiven { from { transform: translateX(-100%); } to { transform: none; } }
+.opschuiven { animation: opschuiven .22s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .opschuiven { animation: none; } }

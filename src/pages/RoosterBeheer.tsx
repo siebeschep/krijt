@@ -16,7 +16,7 @@ const kortNamen = (l: { voornaam: string; achternaam: string }[]) => (l.length ?
 
 export function RoosterBeheer() {
   const { basis } = useMij()
-  const [deel, setDeel] = useState<Deel>('week')
+  const [deel, setDeel] = useState<Deel>(() => { try { const t = new URLSearchParams(location.search).get('tab'); return t === 'dag' || t === 'uren' ? t : 'week' } catch { return 'week' } })
   const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
   return (
     <>

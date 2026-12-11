@@ -193,3 +193,19 @@ export function perJaar<T>(lijst: T[], klasNaam: (x: T) => string): [string, T[]
   }
   return [...m.entries()].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : Number(a) - Number(b)))
 }
+
+/** Snelle actie uit de beheer-app (…?nieuw=1): één keer meteen het formulier openen. */
+let nieuwGelezen = 0
+export function startNieuw(): boolean {
+  try {
+    const u = new URL(location.href)
+    // React roept dit in de ontwikkelmodus twee keer na elkaar op: dan geldt het nog
+    if (!u.searchParams.has('nieuw')) return Date.now() - nieuwGelezen < 400
+    u.searchParams.delete('nieuw')
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash)
+    nieuwGelezen = Date.now()
+    return true
+  } catch { return false }
+}
+
+export const schoonGebruikersnaam = (s: string) => s.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '')

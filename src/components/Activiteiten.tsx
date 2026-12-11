@@ -4,7 +4,7 @@ import { CalendarRange, Clock, MapPin, Pencil, Plus, Search, Trash2, UsersRound 
 import { lkNaam, useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Activiteit } from '../lib/types'
-import { cn, fmt, ISO_WEEKDAG, jaarLabel, jaarVan, naam, perJaar, plusDagen, vandaag } from '../lib/utils'
+import { cn, fmt, ISO_WEEKDAG, jaarLabel, jaarVan, naam, perJaar, plusDagen, startNieuw, vandaag } from '../lib/utils'
 import { klasDoetMee, leerlingDoetMee, opDag, overlaptLesuur, periodeTekst, tijdTekst, wieTekst } from '../lib/activiteiten'
 import { Schakelaar, Invoer, Kaart, Knop, Tekstvak, Veld, Venster, useMeld } from './ui'
 import { LeerkrachtKiezer } from './Rooster'
@@ -60,7 +60,7 @@ export function ActiviteitBeheer() {
   const { basis } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
-  const [vorm, setVorm] = useState<Vorm | null>(null)
+  const [vorm, setVorm] = useState<Vorm | null>(() => (startNieuw() ? leeg() : null))
   const [wis, setWis] = useState<Activiteit | null>(null)
   const [bekijk, setBekijk] = useState<Activiteit | null>(null)
   const v = vandaag()

@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase'
 import { Invoer, Knop, Veld, useMeld } from './ui'
 
 const PATROON = /^[a-z0-9][a-z0-9._-]{2,29}$/
-export const schoonGebruikersnaam = (s: string) => s.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '')
+export { schoonGebruikersnaam } from '../lib/utils'
+import { schoonGebruikersnaam } from '../lib/utils'
 
 /** Eigen gebruikersnaam kiezen of wijzigen (enkel om aan te melden; niemand anders ziet hem). */
 export function GebruikersnaamInvoer({ uid, naBewaren, knopTekst = 'Opslaan' }: { uid: string; naBewaren?: () => void; knopTekst?: string }) {

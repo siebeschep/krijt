@@ -8,6 +8,7 @@ import type { Examen, Examenperiode, Pauze, Toezicht } from '../lib/types'
 import { cn, dagenTot, fmt, klasVolgorde, naam, vandaag } from '../lib/utils'
 import { pauzeFout, nogTeGaan, overlapt, uurTekst, useExamens, useToezichten } from '../lib/examens'
 import { IconKnop, Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, VakBlok, Veld, Venster, useMeld } from '../components/ui'
+import { BeheerKaart, useInBeheerApp } from '../components/NaarBeheer'
 import { KlasOpties } from '../components/Rooster'
 
 /** Periodes: lopende of komende eerst, daarna voorbije. */
@@ -27,6 +28,8 @@ export function Examens() {
   const periodes = sorteer(basis.examenperiodes)
   const [id, setId] = useState('')
   const periode = periodes.find((p) => p.id === id) ?? periodes[0]
+  const inBeheer = useInBeheerApp()
+  if (rol === 'admin' && !inBeheer) return <BeheerKaart titel="Examens" pad="examens" tekst="Examenperiodes, het examenrooster en toezichten beheer je in Krijt Beheer." />
   if (rol === 'admin') return <ExamenBeheer periodes={periodes} periode={periode} kies={setId} />
   if (!periode) return <><PaginaKop titel="Examens" /><Kaart><Leeg icoon={<ClipboardList className="size-5" />} titel="Nog geen examenrooster" tekst="Zodra de directie het examenrooster bekendmaakt, staat het hier." /></Kaart></>
   const keuze = periodes.length > 1 && (
@@ -190,11 +193,11 @@ function ExamenBeheer({ periodes, periode, kies }: { periodes: Examenperiode[]; 
       {!periode ? <Kaart><Leeg icoon={<ClipboardList className="size-5" />} titel="Nog geen examenperiode" tekst="Maak een examenperiode aan, bv. Examens december." /></Kaart> : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            {periodes.length > 1 && (
+            {periodes.length > 1 ? (
               <Keuze value={periode.id} onChange={(e) => kies(e.target.value)} className="!h-10 !w-auto" aria-label="Examenperiode">
                 {periodes.map((p) => <option key={p.id} value={p.id}>{p.naam}</option>)}
               </Keuze>
-            )}
+            ) : <span className="font-semibold">{periode.naam}</span>}
             <span className="text-sm text-muted">{fmt(periode.van, 'd MMM')} – {fmt(periode.tot, 'd MMM yyyy')}{periode.lessen_verbergen ? ' · lessen en taken verborgen' : ''}</span>
             <span className="flex-1" />
             <Knop variant="rand" klein onClick={() => setPv(periode)} aria-label="Examenperiode bewerken"><Pencil className="size-4" /></Knop>
