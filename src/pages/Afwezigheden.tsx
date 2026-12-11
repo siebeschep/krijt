@@ -4,7 +4,7 @@ import { Paperclip, Plus, Trash2, UserX } from 'lucide-react'
 import { useMij } from '../lib/data'
 import { check, supabase } from '../lib/supabase'
 import type { Afwezigheid, Profiel } from '../lib/types'
-import { cn, fmt, ISO_WEEKDAG, naam, plusDagen, ROL_LABEL, UREN, vandaag } from '../lib/utils'
+import { cn, fmt, huidigLesuur, ISO_WEEKDAG, LESUREN, naam, plusDagen, ROL_LABEL, UREN, vandaag } from '../lib/utils'
 import { REDEN, STATUS_AFW, telAfwezig, useAfwezigheden, useLive } from '../lib/resultaten'
 import { Invoer, Kaart, Keuze, Knop, Laden, Leeg, PaginaKop, Segment, Tekstvak, Veld, Venster, useMeld } from '../components/ui'
 import { KlasOpties } from '../components/Rooster'
@@ -148,12 +148,17 @@ function MeldVenster({ kind, sluit }: { kind: Profiel; sluit: () => void }) {
 function AfwezighedenLeerkracht() {
   const { basis } = useMij()
   const [dag, setDag] = useState(vandaag())
+  const [nieuw, setNieuw] = useState(false)
   const afw = useAfwezigheden(dag, dag)
   const lijst = (afw.data ?? []).sort((a, b) => naam(basis.profiel.get(a.leerling_id)).localeCompare(naam(basis.profiel.get(b.leerling_id))) || (a.lesuur ?? 0) - (b.lesuur ?? 0))
   return (
     <>
-      <PaginaKop titel="Afwezigheden" sub="Leerlingen uit jouw klassen. Aanwezigheid neem je op in de les (open een les in je rooster)."
-        acties={<Invoer type="date" value={dag} onChange={(e) => setDag(e.target.value || vandaag())} className="!h-10 !w-auto" aria-label="Dag" />} />
+      <PaginaKop titel="Afwezigheden" sub="Leerlingen uit jouw klassen. Je kan hier een afwezigheid toevoegen, of de aanwezigheid opnemen in de les zelf."
+        acties={<>
+          <Invoer type="date" value={dag} onChange={(e) => setDag(e.target.value || vandaag())} className="!h-10 !w-auto" aria-label="Dag" />
+          <Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Afwezigheid toevoegen</Knop>
+        </>} />
+      {nieuw && <NieuweAfwezigheid datum={dag} sluit={() => setNieuw(false)} />}
       <Kaart padding={false}>
         {afw.isLoading ? <div className="p-4"><Laden regels={4} /></div> : !lijst.length ? <Leeg icoon={<UserX className="size-5" />} titel="Niemand afwezig" tekst={`Geen afwezigheden op ${fmt(dag, 'EEEE d MMMM')}.`} /> : (
           <ul className="divide-y divide-line">
@@ -212,7 +217,7 @@ function AfwezighedenDirectie() {
   return (
     <>
       <PaginaKop titel="Afwezigheden" sub="Meldingen van ouders en leerkrachten wettigen, en zelf afwezigheden invoeren."
-        acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Afwezigheid</Knop>} />
+        acties={<Knop onClick={() => setNieuw(true)}><Plus className="size-4" />Afwezigheid toevoegen</Knop>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segment<typeof tab> label="Weergave" waarde={tab} kies={setTab} opties={[{ w: 'wettigen', label: `Te wettigen${teWettigen.data?.length ? ` (${teWettigen.data.length})` : ''}` }, { w: 'dag', label: 'Per dag' }, { w: 'leerling', label: 'Per leerling' }]} />
         {tab === 'dag' && <Invoer type="date" value={dag} onChange={(e) => setDag(e.target.value || vandaag())} className="!h-10 !w-auto" aria-label="Dag" />}
@@ -263,57 +268,67 @@ function AfwezighedenDirectie() {
   )
 }
 
-function NieuweAfwezigheid({ sluit }: { sluit: () => void }) {
-  const { basis } = useMij()
+/** Afwezigheid toevoegen. Directie: hele dag of een lesuur, met reden en status. Leerkracht: per lesuur, voor leerlingen uit zijn klassen (de directie wettigt nadien). */
+function NieuweAfwezigheid({ sluit, datum }: { sluit: () => void; datum?: string }) {
+  const { basis, rol, ik } = useMij()
   const qc = useQueryClient()
   const meld = useMeld()
-  const [klasId, setKlasId] = useState(basis.klassen[0]?.id ?? '')
+  const lk = rol === 'leerkracht'
+  const klassen = lk ? basis.klassen.filter((k) => basis.lesgroepen.some((l) => l.klas_id === k.id && basis.geeftLes(l.id, ik.id))) : basis.klassen
+  const [klasId, setKlasId] = useState(klassen[0]?.id ?? '')
   const [ids, setIds] = useState<Set<string>>(new Set())
-  const [f, setF] = useState({ datum: vandaag(), lesuur: '', soort: 'afwezig', reden: 'ziek', status: 'gewettigd', opmerking: '' })
+  const nu = huidigLesuur()
+  const [f, setF] = useState({ datum: datum ?? vandaag(), lesuur: lk ? String(nu ?? 1) : '', soort: 'afwezig', reden: 'ziek', status: 'gewettigd', opmerking: '' })
   const [fout, setFout] = useState('')
   const [bezig, setBezig] = useState(false)
   const leerlingen = basis.profielen.filter((p) => p.rol === 'leerling' && p.klas_id === klasId).sort((a, b) => naam(a).localeCompare(naam(b)))
   const bewaar = async () => {
     if (!ids.size) return setFout('Vink minstens één leerling aan.')
+    const wd = new Date(f.datum + 'T00:00').getDay()
+    if (wd === 0 || wd === 6) return setFout('Dat is een weekend. Kies een schooldag.')
+    if (basis.vakantieOp(f.datum)) return setFout(`Dan is er geen les (${basis.vakantieOp(f.datum)}).`)
     setFout('')
     setBezig(true)
     try {
-      check(await supabase.from('afwezigheden').upsert([...ids].map((id) => ({
+      check(await supabase.from('afwezigheden').upsert([...ids].map((id) => lk ? ({
+        leerling_id: id, datum: f.datum, lesuur: Number(f.lesuur), soort: f.soort, reden: null, status: 'gemeld', bron: 'leerkracht', opmerking: f.opmerking.trim() || null,
+      }) : ({
         leerling_id: id, datum: f.datum, lesuur: f.lesuur ? Number(f.lesuur) : null, soort: f.soort, reden: f.soort === 'afwezig' ? f.reden : null, status: f.status, bron: 'directie', opmerking: f.opmerking.trim() || null,
-      })), { onConflict: 'leerling_id,datum,lesuur,soort' }))
+      })), { onConflict: 'leerling_id,datum,lesuur,soort', ignoreDuplicates: lk }))
       await qc.invalidateQueries({ queryKey: ['afwezigheden'] })
       meld(`${ids.size} ${ids.size === 1 ? 'afwezigheid' : 'afwezigheden'} bewaard`)
       sluit()
     } catch (e) { setFout((e as Error).message) } finally { setBezig(false) }
   }
   return (
-    <Venster open sluit={sluit} titel="Afwezigheid invoeren" breed
+    <Venster open sluit={sluit} titel="Afwezigheid toevoegen" breed
       voet={<><Knop variant="rand" onClick={sluit}>Annuleren</Knop><Knop bezig={bezig} onClick={bewaar}>Bewaren</Knop></>}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Veld label="Datum"><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           <Veld label="Wanneer">
             <Keuze value={f.lesuur} onChange={(e) => setF({ ...f, lesuur: e.target.value })}>
-              <option value="">Hele dag</option>
-              {UREN().map((u) => <option key={u} value={u}>{u}e lesuur</option>)}
+              {!lk && <option value="">Hele dag</option>}
+              {UREN().map((u) => <option key={u} value={u}>{u}e lesuur ({LESUREN[u][0]})</option>)}
             </Keuze>
           </Veld>
           <Veld label="Soort">
             <Keuze value={f.soort} onChange={(e) => setF({ ...f, soort: e.target.value })}><option value="afwezig">Afwezig</option><option value="te_laat">Te laat</option></Keuze>
           </Veld>
-          {f.soort === 'afwezig' && (
+          {f.soort === 'afwezig' && !lk && (
             <Veld label="Reden">
               <Keuze value={f.reden} onChange={(e) => setF({ ...f, reden: e.target.value })}>{Object.entries(REDEN).map(([w, t]) => <option key={w} value={w}>{t}</option>)}</Keuze>
             </Veld>
           )}
-          <Veld label="Status">
+          {!lk && <Veld label="Status">
             <Keuze value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{Object.entries(STATUS_AFW).map(([w, t]) => <option key={w} value={w}>{t}</option>)}</Keuze>
-          </Veld>
+          </Veld>}
         </div>
+        {lk && <p className="-mt-1 text-sm text-muted">De directie wettigt de afwezigheid nadien; ouders krijgen een melding.</p>}
         <Veld label="Opmerking (optioneel)"><Invoer value={f.opmerking} onChange={(e) => setF({ ...f, opmerking: e.target.value })} maxLength={500} /></Veld>
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Keuze value={klasId} onChange={(e) => { setKlasId(e.target.value); setIds(new Set()) }} className="!h-10 !w-auto" aria-label="Klas"><KlasOpties klassen={basis.klassen} /></Keuze>
+            <Keuze value={klasId} onChange={(e) => { setKlasId(e.target.value); setIds(new Set()) }} className="!h-10 !w-auto" aria-label="Klas"><KlasOpties klassen={klassen} /></Keuze>
             <Knop variant="rand" klein onClick={() => setIds(ids.size === leerlingen.length ? new Set() : new Set(leerlingen.map((l) => l.id)))}>{ids.size === leerlingen.length && leerlingen.length ? 'Niemand' : 'Hele klas'}</Knop>
             <span className="text-sm text-muted">{ids.size} aangevinkt</span>
           </div>

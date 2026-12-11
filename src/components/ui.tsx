@@ -108,7 +108,7 @@ export function Vinkje({ aan, onClick, label, uit }: { aan: boolean; onClick?: (
       disabled={uit}
       onClick={(e) => { e.stopPropagation(); onClick?.() }}
       className={cn(
-        'flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors',
+        'tikvlak flex size-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors',
         aan ? 'border-bord bg-bord text-bord-ink' : 'border-veld bg-surface hover:border-bord',
         uit && 'pointer-events-none opacity-70',
       )}
@@ -141,9 +141,10 @@ export function Laden({ regels = 3 }: { regels?: number }) {
 }
 
 /** Keuzeknoppen. Met `scroll` blijven ze op één rij en schuif je opzij op een smal scherm. */
-export function Segment<const T extends string>({ opties, waarde, kies, className, label, scroll }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string; label?: string; scroll?: boolean }) {
+/** `raster`: op de gsm alle keuzes zichtbaar in 3 kolommen (in plaats van opzij te scrollen). */
+export function Segment<const T extends string>({ opties, waarde, kies, className, label, scroll, raster }: { opties: { w: T; label: ReactNode }[]; waarde: T; kies: (w: T) => void; className?: string; label?: string; scroll?: boolean; raster?: boolean }) {
   const groep = (
-    <div role="group" aria-label={label} className={cn('inline-flex rounded-xl bg-surface-2 p-1', !scroll && className)}>
+    <div role="group" aria-label={label} className={cn(raster ? 'grid w-full grid-cols-3 gap-0.5 rounded-xl bg-surface-2 p-1 sm:flex' : 'inline-flex rounded-xl bg-surface-2 p-1', !scroll && className)}>
       {opties.map((o) => (
         <button key={o.w} type="button" aria-pressed={waarde === o.w}
           onClick={(e) => { kies(o.w); if (scroll) e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }) }}

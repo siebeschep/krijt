@@ -28,7 +28,7 @@ function ItemChip({ item, klaar, open }: { item: AgendaItem; klaar?: boolean; op
   const vol = item.type !== 'info' && !klaar
   return (
     <button onClick={(e) => { e.stopPropagation(); open(item) }}
-      className={cn('flex w-full items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] font-semibold leading-tight', vol && 'shadow-sm', klaar && 'line-through opacity-60')}
+      className={cn('flex w-full items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] font-semibold leading-tight max-md:min-h-7 max-md:text-xs', vol && 'shadow-sm', klaar && 'line-through opacity-60')}
       style={vol ? { background: m.kleur, color: 'var(--surface)' } : { background: m.zacht, color: m.kleur }} title={`${m.label}: ${item.titel}`}>
       <Icoon className="size-3 shrink-0" aria-hidden />
       <span className="min-w-0 truncate"><span className="font-bold">{m.label}:</span> {item.titel}</span>{klaar && <span className="sr-only"> (afgewerkt)</span>}
@@ -86,20 +86,18 @@ export function Agenda() {
   /** Lesuur-cel waarin de tegel vastgemaakt wordt: het laatste lesuur dat vóór (of bij) het begin start */
   const ankerUur = (begin: string) => [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= minuten(begin)) ?? uren[0]
   /**
-   * Waar een afspraak komt: valt ze tijdens een les, dan als klein label in die les-cel (onder de les, niets wordt afgedekt).
-   * Anders als tegel op haar uur; naast een examen of activiteit in de rechterhelft.
+   * Een afspraak staat altijd als tegel op haar uur. Valt er op dat moment een les, examen of activiteit,
+   * dan staan ze naast elkaar: de les links, de afspraak rechts (met de cursor erop wordt de afspraak groter).
    */
+  const raaktUur = (x: AfspraakOp, v: number) => minuten(LESUREN[v][0]) < minuten(x.a.eind_tijd!) && minuten(LESUREN[v][1]) > minuten(x.a.begin_tijd!)
   const afspraakPlek = (d: string, x: AfspraakOp) => {
     const b = minuten(x.a.begin_tijd!), e = minuten(x.a.eind_tijd!)
-    const raakt = (v: number) => minuten(LESUREN[v][0]) < e && minuten(LESUREN[v][1]) > b
-    const lesUur = uren.find((v) => raakt(v) && lesOp(d, v).length > 0)
-    if (lesUur) return { u: lesUur, label: true, smal: false }
-    const smal = uren.some((v) => raakt(v) && examenInUur(d, v)) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
-    return { u: ankerUur(x.a.begin_tijd!), label: false, smal }
+    const smal = uren.some((v) => raaktUur(x, v) && (lesOp(d, v).length > 0 || examenInUur(d, v))) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
+    return { u: ankerUur(x.a.begin_tijd!), smal }
   }
-  const afspraakLabels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && afspraakPlek(d, x).label && afspraakPlek(d, x).u === u)
-    .map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="flex-none py-1" />)
-  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && !afspraakPlek(d, x).label && afspraakPlek(d, x).u === u).map((x) => {
+  /** Lesuren met een les waarnaast een afspraak staat: de les schuift naar de linkerhelft */
+  const naastAfspraak = (d: string, u: number) => lesOp(d, u).length > 0 && afsprakenOp(d).some((x) => inRooster(x) && raaktUur(x, u))
+  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && afspraakPlek(d, x).u === u).map((x) => {
     const smal = afspraakPlek(d, x).smal
     return (
       <TijdTegel key={x.a.id} d={d} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!} smal={smal} onClick={() => setAfspraak({ a: x.a, datum: x.datum })}
@@ -355,7 +353,7 @@ export function Agenda() {
               const exBezet = examenInUur(d, u) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < minuten(LESUREN[u][1]) && minuten(a.eind_tijd!) > minuten(LESUREN[u][0]))
               return (
                 <div key={d} data-cel={`${d}|${u}`} data-tijd={LESUREN[u].join('-')} onClick={() => !ll.length && !exBezet && beheert && klikLes(d, undefined, u)}
-                  className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
+                  className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', naastAfspraak(d, u) && 'pr-[calc(50%+3px)]', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ex}
                   {activiteitTegels(d, u)}
@@ -369,7 +367,6 @@ export function Agenda() {
                       {lesInhoud(l, d)}
                     </div>
                   ))}
-                  {afspraakLabels(d, u)}
                 </div>
               )
             })}
@@ -378,11 +375,18 @@ export function Agenda() {
             // Pauzerij: het uur staat links in de tijdkolom (zoals bij de lesuren), zodat tegels die eroverheen lopen niets afdekken
             const p = pauzeNa(u)!
             const bezig = dagen.includes(vandaag()) && nu && 'pauzeNa' in nu && nu.pauzeNa === u
+            // Begint of eindigt er een afspraak of activiteit in deze pauze? Dan wordt de rij hoger, zodat die tegel leesbaar blijft
+            const pb = minuten(p.begin), pe = minuten(p.einde)
+            const inPauze = (b: number, e: number) => b < pe && e > pb && (b > pb || e < pe)
+            const groot = dagen.some((d) =>
+              afsprakenOp(d).some((x) => inRooster(x) && inPauze(minuten(x.a.begin_tijd!), minuten(x.a.eind_tijd!)))
+              || activiteitTegelsOp(d).some((a) => inPauze(minuten(a.begin_tijd!), minuten(a.eind_tijd!))))
             return (
-              <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line bg-surface-2/70" title={`${p.naam} ${p.begin}–${p.einde}`}>
-                <div className={cn('flex items-center justify-end gap-1 px-2 py-1 text-right num', bezig ? 'text-rood' : 'text-muted')}>
+              <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line bg-surface-2/70" title={`${p.naam} ${p.begin}–${p.einde}`}
+                style={groot ? { minHeight: Math.max(48, Math.round((pe - pb) * 1.25)) } : undefined}>
+                <div className={cn('flex justify-end gap-1 px-2 py-1 text-right num', groot ? 'items-start pt-2' : 'items-center', bezig ? 'text-rood' : 'text-muted')}>
                   <Coffee className="size-3 shrink-0" aria-hidden />
-                  <span className="text-[11px] leading-tight font-semibold">{p.begin}<span className="sr-only"> tot {p.einde}: {p.naam}</span></span>
+                  <span className="text-[11px] leading-tight font-semibold">{p.begin}{groot && <span className="block font-normal">–{p.einde}</span>}<span className="sr-only"> tot {p.einde}{groot ? '' : `: ${p.naam}`}</span></span>
                 </div>
                 {dagen.map((d) => <div key={d} className={cn('border-l border-line', d === vandaag() && bezig && 'bg-rood-soft/50')} />)}
               </div>
@@ -576,10 +580,13 @@ function TijdTegel({ d, begin, einde, smal, onClick, label, icoon, titel, sub, c
   const kort = (maat?.hoogte ?? 99) < 44
   return (
     <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label}
-      style={{ top: maat?.top, height: maat?.hoogte, visibility: maat ? undefined : 'hidden' }}
-      className={cn('absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left hover-tegel', smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5' : 'flex flex-col justify-start py-1', className)}>
-      <p className={cn('flex min-w-0 items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}>{icoon}<span className="truncate">{titel}</span></p>
-      <p className="truncate text-[11px] text-muted num">{sub}</p>
+      style={{ top: maat?.top, height: maat?.hoogte, minHeight: maat?.hoogte, visibility: maat ? undefined : 'hidden' }}
+      className={cn('group absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left transition-[left,box-shadow] duration-150',
+        // Met de cursor erop (of met het toetsenbord): volle breedte en hoog genoeg voor de hele titel
+        'hover:z-[9] hover:!h-auto hover:!left-1.5 hover:shadow-lg focus-visible:z-[9] focus-visible:!h-auto focus-visible:!left-1.5',
+        smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5 hover:flex-col hover:items-start hover:gap-0 hover:py-1' : 'flex flex-col justify-start py-1', className)}>
+      <p className={cn('flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}>{icoon}<span className="truncate group-hover:whitespace-normal group-focus-visible:whitespace-normal">{titel}</span></p>
+      <p className="truncate text-[11px] text-muted num group-hover:whitespace-normal group-focus-visible:whitespace-normal">{sub}</p>
     </button>
   )
 }

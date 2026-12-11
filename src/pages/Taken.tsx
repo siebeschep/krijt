@@ -71,7 +71,7 @@ export function Taken() {
           )}
           {groepen.Afgewerkt.length > 0 && (
             <div>
-              <button onClick={() => setToonKlaar((x) => !x)} className="inline-flex items-center gap-2 px-1 text-sm font-medium text-muted hover:text-ink">
+              <button onClick={() => setToonKlaar((x) => !x)} className="inline-flex min-h-10 items-center gap-2 px-1 text-sm font-medium text-muted hover:text-ink">
                 <ListChecks className="size-4" />{toonKlaar ? 'Verberg' : 'Toon'} afgewerkt ({groepen.Afgewerkt.length})
               </button>
               {toonKlaar && (

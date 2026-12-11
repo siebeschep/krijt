@@ -39,10 +39,12 @@ export function RapportBeheer() {
   const v = vandaag()
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted">Een rapport toont de punten, het commentaar en de afwezigheden van één periode. Leerlingen en ouders zien het pas als je het openzet voor hun klas.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <p className="min-w-0 text-sm text-muted sm:flex-1">Een rapport toont de punten, het commentaar en de afwezigheden van één periode. Leerlingen en ouders zien het pas als je het openzet voor hun klas.</p>
+        <div className="flex flex-wrap gap-2">
         <Link to="/rapport" className="rounded-xl"><Knop variant="rand" tabIndex={-1}><FileText className="size-4" />Rapporten bekijken</Knop></Link>
         <Knop onClick={() => setVorm({ naam: '', van: v, tot: v, met_pw: false, dw_gewicht: 40, jaartotaal: false, schooljaar: schooljaarVan(v), volgorde: lijst.length + 1 })}><Plus className="size-4" />Rapport</Knop>
+        </div>
       </div>
       {lijst.map((p) => {
         const klassenOpen = basis.klassen.filter((k) => isOpen(p.id, k.id))

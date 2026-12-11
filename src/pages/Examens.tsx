@@ -51,14 +51,15 @@ function ExamensLeerling({ periode, keuze }: { periode: Examenperiode; keuze: Re
       {ex.isLoading ? <Laden regels={5} /> : !lijst.length ? <Kaart><Leeg icoon={<ClipboardList className="size-5" />} titel="Geen examens" tekst="Er staan nog geen examens voor jouw klas in deze periode." /></Kaart> : (
         <>
           {volgende && (
-            <div className="mb-4 flex flex-wrap items-center gap-4 rounded-2xl bg-bord p-5 text-bord-ink">
+            <div className="mb-4 flex items-start gap-4 rounded-2xl bg-bord p-5 text-bord-ink sm:items-center">
               <CalendarClock className="size-7 shrink-0 opacity-90" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-sm opacity-80">{volgende.datum === vandaag() ? 'Vandaag' : `Volgend examen · over ${dagenTot(volgende.datum)} ${dagenTot(volgende.datum) === 1 ? 'dag' : 'dagen'}`}</p>
                 <p className="text-xl font-semibold">{basis.vakVan(volgende.lesgroep_id)?.naam}</p>
                 <p className="text-sm opacity-90"><span className="first-letter:uppercase inline-block">{fmt(volgende.datum, 'EEEE d MMMM')}</span> · {uurTekst(volgende)}{volgende.lokaal ? ` · lokaal ${volgende.lokaal}` : ''}</p>
+                <p className="mt-2 text-sm opacity-80 sm:hidden">{komend.length} {komend.length === 1 ? 'examen' : 'examens'} te gaan</p>
               </div>
-              <p className="text-sm opacity-90">{komend.length} {komend.length === 1 ? 'examen' : 'examens'} te gaan</p>
+              <p className="hidden shrink-0 text-sm opacity-90 sm:block">{komend.length} {komend.length === 1 ? 'examen' : 'examens'} te gaan</p>
             </div>
           )}
           <Kaart titel="Examenrooster">
@@ -199,10 +200,10 @@ function ExamenBeheer({ periodes, periode, kies }: { periodes: Examenperiode[]; 
             <Knop variant="rand" klein onClick={() => setPv(periode)} aria-label="Examenperiode bewerken"><Pencil className="size-4" /></Knop>
             <Knop variant="rand" klein onClick={() => setWisP(true)} aria-label="Examenperiode verwijderen"><Trash2 className="size-4" /></Knop>
           </div>
-          <div className={cn('mb-4 flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 text-sm', periode.gepubliceerd ? 'bg-bord-soft text-bord' : 'bg-surface-2 text-muted')}>
-            {periode.gepubliceerd ? <Eye className="size-4 shrink-0" aria-hidden /> : <EyeOff className="size-4 shrink-0" aria-hidden />}
-            <span className="min-w-0 flex-1">{periode.gepubliceerd ? 'Bekendgemaakt: leerlingen en ouders zien het examenrooster. De examenmodus start twee weken vooraf.' : 'Nog niet bekendgemaakt. Enkel de directie en leerkrachten zien dit.'}</span>
-            <Knop klein variant={periode.gepubliceerd ? 'rand' : 'primair'} onClick={publiceer}>{periode.gepubliceerd ? 'Weer verbergen' : 'Bekendmaken'}</Knop>
+          <div className={cn('mb-4 flex flex-col gap-2 rounded-xl px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:gap-3', periode.gepubliceerd ? 'bg-bord-soft text-bord' : 'bg-surface-2 text-muted')}>
+            <span className="flex min-w-0 flex-1 gap-2">{periode.gepubliceerd ? <Eye className="mt-0.5 size-4 shrink-0" aria-hidden /> : <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden />}<span className="min-w-0">{periode.gepubliceerd ? 'Bekendgemaakt: leerlingen en ouders zien het examenrooster. De examenmodus start twee weken vooraf.' : 'Nog niet bekendgemaakt. Enkel de directie en leerkrachten zien dit.'}</span>
+            </span>
+            <Knop klein variant={periode.gepubliceerd ? 'rand' : 'primair'} onClick={publiceer} className="self-start sm:self-auto">{periode.gepubliceerd ? 'Weer verbergen' : 'Bekendmaken'}</Knop>
           </div>
           <div className="mb-4"><Segment<typeof tab> label="Weergave" waarde={tab} kies={setTab} opties={[{ w: 'rooster', label: 'Examenrooster' }, { w: 'toezicht', label: 'Toezichten' }]} /></div>
           {tab === 'rooster' ? <RoosterBeheer periode={periode} /> : <ToezichtBeheer periode={periode} />}
@@ -344,8 +345,8 @@ function ExamenVenster({ vorm, periode, klasId, sluit }: { vorm: ExVorm; periode
             {lgs.map((l) => <option key={l.id} value={l.id}>{basis.vak.get(l.vak_id)?.naam}</option>)}
           </Keuze>
         </Veld>
-        <div className="grid grid-cols-3 gap-3">
-          <Veld label="Dag"><Invoer type="date" value={f.datum} min={periode.van} max={periode.tot} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Veld label="Dag" className="col-span-2 sm:col-span-1"><Invoer type="date" value={f.datum} min={periode.van} max={periode.tot} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           <Veld label="Van"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
           <Veld label="Tot"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
         </div>
@@ -504,8 +505,8 @@ function ToezichtVenster({ periode, sluit }: { periode: Examenperiode; sluit: ()
   return (
     <Venster open sluit={sluit} titel="Toezicht toevoegen" voet={<><Knop variant="rand" onClick={sluit}>Annuleren</Knop><Knop onClick={bewaar}>Bewaren</Knop></>}>
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
-          <Veld label="Dag" fout={fout}><Invoer type="date" value={f.datum} min={periode.van} max={periode.tot} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Veld label="Dag" fout={fout} className="col-span-2 sm:col-span-1"><Invoer type="date" value={f.datum} min={periode.van} max={periode.tot} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           <Veld label="Van"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
           <Veld label="Tot"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
         </div>

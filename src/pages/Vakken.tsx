@@ -45,7 +45,7 @@ export function Vakken() {
                     <VakBlok vak={vak} groot />
                     <p className="mt-3 truncate font-semibold" title={vak?.naam}>{vak?.naam}</p>
                     <p className="truncate text-xs text-muted" title={lkNamen(lks)}>{lk}</p>
-                    <p className={cn('mt-3 truncate text-xs', volgend ? 'font-medium' : 'text-muted')}>{volgend ? `${volgend.type === 'toets' ? 'Toets' : 'Volgende'}: ${dagLabel(volgend.datum, true).toLowerCase()}` : 'Niets gepland'}</p>
+                    <p className={cn('mt-3 truncate text-xs', volgend ? 'font-medium' : 'text-muted')}>{volgend ? `${volgend.type === 'toets' ? 'Toets' : 'Volgende'}: ${dagLabel(volgend.datum, true).toLowerCase()}` : 'Nog niets gepland'}</p>
                   </Link>
                 )
               })}

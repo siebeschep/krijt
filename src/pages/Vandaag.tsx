@@ -100,7 +100,7 @@ function BerichtenKaart() {
   const inbox = useInbox()
   const rijen = (inbox.data ?? []).filter((r) => !r.gearchiveerd).slice(0, 4)
   return (
-    <Kaart titel="Berichten" actie={<Link to="/berichten" className="text-sm font-medium text-bord">Alles</Link>}>
+    <Kaart titel="Berichten" actie={<Link to="/berichten" className="tikvlak text-sm font-medium text-bord">Alles</Link>}>
       {inbox.isLoading ? <Laden regels={2} /> : !rijen.length ? <p className="text-sm text-muted">Je inbox is leeg.</p> : (
         <ul className="-mx-2">
           {rijen.map((r) => {
@@ -206,13 +206,13 @@ export function Vandaag() {
   const wijzigingen = wVandaag + wMorgen
   const wijzTekst = [wVandaag && `${wVandaag} vandaag`, wMorgen && `${wMorgen} morgen`].filter(Boolean).join(', ')
   const kort: { label: string; waarde: string; naar: string; dringend?: boolean }[] = rol === 'admin' ? [] : doel ? [
-    { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Niets', naar: '/taken', dringend: voorMorgen > 0 },
-    { label: 'Volgende toets', waarde: volgendeToets ? `${basis.vakVan(volgendeToets.lesgroep_id)?.naam ?? ''} · ${dagLabel(volgendeToets.datum, true).toLowerCase()}` : 'Geen', naar: '/taken', dringend: !!volgendeToets && dagenTot(volgendeToets.datum) <= 2 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Alles klaar', naar: '/taken', dringend: voorMorgen > 0 },
+    { label: 'Volgende toets', waarde: volgendeToets ? `${basis.vakVan(volgendeToets.lesgroep_id)?.naam ?? ''} · ${dagLabel(volgendeToets.datum, true).toLowerCase()}` : 'Nog niet gepland', naar: '/taken', dringend: !!volgendeToets && dagenTot(volgendeToets.datum) <= 2 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Alles volgens plan', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ] : [
-    { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Niets', naar: '/resultaten', dringend: ongepubliceerd > 0 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Alles zichtbaar', naar: '/resultaten', dringend: ongepubliceerd > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Alles volgens plan', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ]
   const telRol = (r: string) => basis.profielen.filter((p) => p.rol === r).length
@@ -267,12 +267,16 @@ export function Vandaag() {
           <ClipboardList className="mt-0.5 size-6 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block text-sm opacity-80">{examen.naam}</span>
-            {[...mijnToezichten, ...mijnExamens].sort((a, b) => a.datum.localeCompare(b.datum) || a.begin_tijd.localeCompare(b.begin_tijd)).slice(0, 4).map((x) => (
-              <span key={x.id} className="block font-semibold">
-                <span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum).toLowerCase()}</span> · {'lesgroep_id' in x ? `${basis.vakVan(x.lesgroep_id)?.naam ?? ''}${rol === 'leerkracht' ? ` ${basis.klas.get(basis.lesgroep.get(x.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}` : 'toezicht'} · {uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}
-              </span>
-            ))}
-            <span className="mt-1 block text-sm opacity-80">{rol === 'leerkracht' ? [mijnExamens.length && `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} van jouw vakken`, mijnToezichten.length && `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'}`].filter(Boolean).join(' · ') : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>
+            {/* Per examen: vak (of toezicht) in het vet, dag en uur eronder — leest ook op een smalle gsm vlot */}
+            <span className="mt-1.5 block space-y-1.5">
+              {[...mijnToezichten, ...mijnExamens].sort((a, b) => a.datum.localeCompare(b.datum) || a.begin_tijd.localeCompare(b.begin_tijd)).slice(0, 4).map((x) => (
+                <span key={x.id} className="block leading-snug">
+                  <span className="block font-semibold">{'lesgroep_id' in x ? `${basis.vakVan(x.lesgroep_id)?.naam ?? ''}${rol === 'leerkracht' ? ` · ${basis.klas.get(basis.lesgroep.get(x.lesgroep_id)?.klas_id ?? '')?.naam ?? ''}` : ''}` : 'Toezicht'}</span>
+                  <span className="block text-sm opacity-85"><span className="inline-block first-letter:uppercase">{x.datum === vandaag() ? 'vandaag' : dagLabel(x.datum, true).toLowerCase()}</span> · {uurTekst(x)}{x.lokaal ? ` · ${x.lokaal}` : ''}</span>
+                </span>
+              ))}
+            </span>
+            <span className="mt-2 block text-sm opacity-80">{rol === 'leerkracht' ? [mijnExamens.length && `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} van jouw vakken`, mijnToezichten.length && `${mijnToezichten.length} ${mijnToezichten.length === 1 ? 'toezicht' : 'toezichten'}`].filter(Boolean).join(' · ') : `${mijnExamens.length} ${mijnExamens.length === 1 ? 'examen' : 'examens'} te gaan · plan je studie in de studieplanner`}</span>
           </span>
           <ChevronRight className="size-5 shrink-0 opacity-80" aria-hidden />
         </Link>
@@ -301,19 +305,19 @@ export function Vandaag() {
         <div className="space-y-4">
           {rol !== 'admin' && (
             <Kaart titel={dag === vandaag() ? 'Lessen vandaag' : `Lessen ${dagLabel(dag).toLowerCase()}`}
-              actie={<Link to="/agenda" className="text-sm font-medium text-bord">Week</Link>}>
+              actie={<Link to="/agenda" className="tikvlak text-sm font-medium text-bord">Week</Link>}>
               <Lessen lesgroepIds={lesgroepIds} dag={dag} items={items.data ?? []} toonKlas={rol === 'leerkracht'} />
             </Kaart>
           )}
           <Kaart titel={beheert ? 'Komende taken en toetsen' : 'Komt eraan'}
-            actie={<Link to={doel ? '/taken' : '/agenda'} className="inline-flex items-center gap-1 text-sm font-medium text-bord">Alles <ArrowRight className="size-3.5" /></Link>}>
+            actie={<Link to={doel ? '/taken' : '/agenda'} className="tikvlak inline-flex items-center gap-1 text-sm font-medium text-bord">Alles <ArrowRight className="size-3.5" /></Link>}>
             {items.isLoading ? <Laden /> : <KomtEraan items={komend.slice(0, 7)} totaal={komend.length} meerLink={doel ? '/taken' : '/agenda'} klaar={klaar} open={setOpen} leeg={doel ? 'Alles is af. Knap!' : 'Niets gepland deze week.'} />}
           </Kaart>
         </div>
 
         <div className="space-y-4">
           {doel && (
-            <Kaart titel="Studeren vandaag" actie={<Link to="/planner" className="text-sm font-medium text-bord">Planner</Link>}>
+            <Kaart titel="Studeren vandaag" actie={<Link to="/planner" className="tikvlak text-sm font-medium text-bord">Planner</Link>}>
               {sessies.isLoading ? <Laden regels={1} /> : vandaagSessies.length ? (
                 <ul className="space-y-2">
                   {vandaagSessies.map((s) => {
@@ -333,14 +337,14 @@ export function Vandaag() {
                 <div className="flex items-center gap-3 rounded-xl bg-bord-soft p-3">
                   <Sparkles className="size-5 shrink-0 text-bord" />
                   <p className="text-sm">{rol === 'leerling' ? 'Laat Krijt je leerwerk spreiden over de komende dagen.' : `${doel.voornaam} heeft vandaag niets gepland.`}</p>
-                  {rol === 'leerling' && <Link to="/planner" className="ml-auto shrink-0 text-sm font-semibold text-bord">Plan</Link>}
+                  {rol === 'leerling' && <Link to="/planner" className="tikvlak ml-auto shrink-0 text-sm font-semibold text-bord">Plan</Link>}
                 </div>
               )}
             </Kaart>
           )}
 
           {doel && (
-            <Kaart titel="Laatste resultaten" actie={<Link to="/resultaten" className="text-sm font-medium text-bord">Rapport</Link>}>
+            <Kaart titel="Laatste resultaten" actie={<Link to="/resultaten" className="tikvlak text-sm font-medium text-bord">Rapport</Link>}>
               {evals.isLoading ? <Laden regels={2} /> : !laatstePunten.length ? <p className="text-sm text-muted">Nog geen resultaten.</p> : (
                 <ul className="space-y-2.5">
                   {laatstePunten.map((p) => {
