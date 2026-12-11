@@ -243,7 +243,14 @@ export function Uitnodigingen({ lijst, open, kanAntwoorden, voor }: { lijst: { a
                 <Knop variant="rand" klein onClick={async () => { try { await antwoord(a.id, g.profiel_id, 'nee'); meld(`${a.titel}: je komt niet`) } catch (e) { meld((e as Error).message, true) } }}><X className="size-4" />Ik kom niet</Knop>
                 <Knop klein onClick={async () => { try { await antwoord(a.id, g.profiel_id, 'ja'); meld(`${a.titel} staat nu in je agenda`) } catch (e) { meld((e as Error).message, true) } }}><Check className="size-4" />Ik kom</Knop>
               </span>
-            ) : <span className="text-sm text-muted">{g.antwoord === 'ja' ? 'komt' : g.antwoord === 'nee' ? 'komt niet' : 'nog geen antwoord'}</span>}
+            ) : (
+              // Ouders zien wat hun kind antwoordde
+              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium',
+                g.antwoord === 'ja' ? 'bg-bord-soft text-bord' : g.antwoord === 'nee' ? 'bg-rood-soft text-rood' : 'bg-surface-2 text-muted')}>
+                {g.antwoord === 'ja' ? <Check className="size-4" aria-hidden /> : g.antwoord === 'nee' ? <X className="size-4" aria-hidden /> : <Clock className="size-4" aria-hidden />}
+                {g.antwoord === 'ja' ? `${voor ?? 'Je kind'} komt` : g.antwoord === 'nee' ? `${voor ?? 'Je kind'} komt niet` : 'Nog niet geantwoord'}
+              </span>
+            )}
           </li>
         ))}
       </ul>

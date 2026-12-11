@@ -261,12 +261,8 @@ function PersoneelLijst({ s, lijst, laden }: { s: School; lijst: Personeel[]; la
       <Venster open={!!wie} sluit={() => setWie(null)} titel={wie ? naam(wie) : ''}>
         {wie && (
           <div className="space-y-5">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-muted">Rol</dt><dd>{wie.rol === 'admin' ? 'Directie' : 'Leerkracht'}</dd>
-              <dt className="text-muted">E-mail</dt><dd className="break-all">{wie.email || '–'}</dd>
-              <dt className="text-muted">Gebruikersnaam</dt><dd>{wie.gebruikersnaam ? `@${wie.gebruikersnaam}` : '–'}</dd>
-              <dt className="text-muted">Laatst</dt><dd>{wie.laatst ? relTijd(wie.laatst) : 'nog nooit aangemeld'}</dd>
-            </dl>
+            <Gegevens p={wie} bezig={bezig} bewaar={(g) => actie({ actie: 'wijzig', id: wie.id, ...g }, 'Opgeslagen')} />
+            <p className="text-sm text-muted">{wie.rol === 'admin' ? 'Directie' : 'Leerkracht'} · {wie.laatst ? `laatst aangemeld ${relTijd(wie.laatst)}` : 'nog nooit aangemeld'}</p>
             <div className="space-y-2">
               <p className="text-sm font-medium">Rol</p>
               <Knop variant="rand" bezig={bezig} onClick={() => actie({ actie: 'wijzig', id: wie.id, rol: wie.rol === 'admin' ? 'leerkracht' : 'admin', voornaam: wie.voornaam }, wie.rol === 'admin' ? `${wie.voornaam} is geen directie meer` : `${wie.voornaam} is nu directie`)}>
@@ -292,6 +288,28 @@ function PersoneelLijst({ s, lijst, laden }: { s: School; lijst: Personeel[]; la
         )}
       </Venster>
     </>
+  )
+}
+
+/** Naam, e-mailadres en gebruikersnaam van een account aanpassen */
+function Gegevens({ p, bezig, bewaar }: { p: Personeel; bezig: boolean; bewaar: (g: Record<string, string>) => void }) {
+  const [f, setF] = useState({ voornaam: p.voornaam, achternaam: p.achternaam, email: p.email ?? '', gebruikersnaam: p.gebruikersnaam ?? '' })
+  useEffect(() => setF({ voornaam: p.voornaam, achternaam: p.achternaam, email: p.email ?? '', gebruikersnaam: p.gebruikersnaam ?? '' }), [p])
+  const veranderd: Record<string, string> = {}
+  if (volleNaam(f.voornaam) !== p.voornaam) veranderd.voornaam = volleNaam(f.voornaam)
+  if (volleNaam(f.achternaam) !== p.achternaam) veranderd.achternaam = volleNaam(f.achternaam)
+  if (f.email.trim() && f.email.trim().toLowerCase() !== (p.email ?? '')) veranderd.email = f.email.trim().toLowerCase()
+  if (f.gebruikersnaam !== (p.gebruikersnaam ?? '')) veranderd.gebruikersnaam = f.gebruikersnaam
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (Object.keys(veranderd).length) bewaar(veranderd) }} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Veld label="Voornaam"><Invoer value={f.voornaam} onChange={(e) => setF({ ...f, voornaam: e.target.value })} autoComplete="off" /></Veld>
+        <Veld label="Achternaam"><Invoer value={f.achternaam} onChange={(e) => setF({ ...f, achternaam: e.target.value })} autoComplete="off" /></Veld>
+      </div>
+      <Veld label="E-mailadres"><Invoer type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoCapitalize="none" autoComplete="off" /></Veld>
+      <Veld label="Gebruikersnaam"><Invoer value={f.gebruikersnaam} onChange={(e) => setF({ ...f, gebruikersnaam: schoonGebruikersnaam(e.target.value) })} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={30} autoComplete="off" /></Veld>
+      <div className="flex justify-end"><Knop type="submit" bezig={bezig} disabled={!Object.keys(veranderd).length || !f.voornaam.trim()}>Opslaan</Knop></div>
+    </form>
   )
 }
 

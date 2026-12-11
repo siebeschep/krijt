@@ -237,7 +237,7 @@ export function ItemFormulier({ open, sluit, item, standaardDatum, standaardLesg
         </>
       }>
       <form onSubmit={bewaar} className="space-y-4">
-        <Segment<ItemType | 'extra' | 'afspraak'> raster className="[&>button]:flex-1" waarde={extra ? 'extra' : f.type}
+        <Segment<ItemType | 'extra' | 'afspraak'> raster className="sm:flex-wrap [&>button]:flex-auto [&>button]:px-2.5" waarde={extra ? 'extra' : f.type}
           kies={(t) => { if (t === 'afspraak') { naarAfspraak?.(f.datum); return } if (t === 'extra') { setExtra(true); if (!f.lesuur) setF({ ...f, lesuur: '1' }) } else { setExtra(false); setF({ ...f, type: t }) } }}
           opties={[...(['taak', 'toets', 'meebrengen', 'info'] as ItemType[]).map((t) => ({ w: t, label: TYPE_META[t].label })), ...(item ? [] : [{ w: 'extra' as const, label: 'Extra les' }]), ...(item || !naarAfspraak ? [] : [{ w: 'afspraak' as const, label: 'Afspraak' }])]} />
         <Veld label="Vak en klas">

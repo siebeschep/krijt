@@ -61,10 +61,8 @@ export function Agenda() {
   const examenTegel = (d: string, u: number, lijst = false) =>
     examensOp(d).filter((e) => eersteUur(e.x) === u).map(({ id, x, titel, klas, kleur }) => {
       const tot = laatsteUur(x) ?? u
-      // Examens of toezichten die tegelijk vallen, staan naast elkaar in plaats van over elkaar
-      const tegelijk = examensOp(d).filter((o) => minuten(o.x.begin_tijd) < minuten(x.eind_tijd) && minuten(o.x.eind_tijd) > minuten(x.begin_tijd))
-        .sort((a, b) => a.x.begin_tijd.localeCompare(b.x.begin_tijd) || a.id.localeCompare(b.id))
-      const kolom = { i: tegelijk.findIndex((o) => o.id === id), n: tegelijk.length }
+      // Wat tegelijk valt (examens, toezichten, activiteiten, afspraken) staat naast elkaar in plaats van over elkaar
+      const kolom = indeling(d).get('ex:' + id) ?? { i: 0, n: 1 }
       const inhoud = (
         <>
           <p className="truncate text-[13px] leading-tight font-semibold" style={{ color: kleur }}>{titel}{klas ? <span className="font-normal text-muted"> · {klas}</span> : null}</p>
@@ -76,46 +74,75 @@ export function Agenda() {
         to: '/examens', style: { borderColor: kleur, background: `color-mix(in srgb, ${kleur} 16%, var(--surface))` },
         'aria-label': `${titel}${klas ? ` ${klas}` : ''}, ${uurTekst(x)}${x.lokaal ? `, lokaal ${x.lokaal}` : ''}`,
       }
-      if (lijst || tot === u) return <Link key={id} {...props} className="mb-1 block rounded-xl border-2 px-2 py-1.5 last:mb-0 hover:shadow-sm">{inhoud}</Link>
+      if (lijst) return <Link key={id} {...props} className="mb-1 block rounded-xl border-2 px-2 py-1.5 last:mb-0 hover:shadow-sm">{inhoud}</Link>
       const pauzes = 'pauzes' in x ? (x.pauzes ?? []).map((p) => ({ van: minuten(p.van), tot: minuten(p.van) + p.minuten, label: `Pauze ${pauzeTekst(p)}` })) : []
       return <SpanTegel key={id} dag={d} van={`${d}|${u}`} tot={`${d}|${tot}`} pauzes={pauzes} kleur={kleur} kolom={kolom} {...props}>{inhoud}</SpanTegel>
     })
-  // Iets met een uur dat binnen de lesdag valt (afspraak, activiteit) staat als tegel in het rooster; de rest bovenaan de dag
-  const binnenLesdag = (b?: string | null, e?: string | null) => !!b && !!e && minuten(b) < minuten(LESUREN[uren[uren.length - 1]][1]) && minuten(e) > minuten(LESUREN[uren[0]][0])
-  const inRooster = (x: AfspraakOp) => binnenLesdag(x.a.begin_tijd, x.a.eind_tijd)
-  /** Lesuur-cel waarin de tegel vastgemaakt wordt: het laatste lesuur dat vóór (of bij) het begin start */
-  const ankerUur = (begin: string) => [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= minuten(begin)) ?? uren[0]
-  /**
-   * Een afspraak staat altijd als tegel op haar uur. Valt er op dat moment een les, examen of activiteit,
-   * dan staan ze naast elkaar: de les links, de afspraak rechts (met de cursor erop wordt de afspraak groter).
-   */
-  const raaktUur = (x: AfspraakOp, v: number) => minuten(LESUREN[v][0]) < minuten(x.a.eind_tijd!) && minuten(LESUREN[v][1]) > minuten(x.a.begin_tijd!)
-  const afspraakPlek = (d: string, x: AfspraakOp) => {
-    const b = minuten(x.a.begin_tijd!), e = minuten(x.a.eind_tijd!)
-    const smal = uren.some((v) => raaktUur(x, v) && (lesOp(d, v).length > 0 || examenInUur(d, v))) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
-    return { u: ankerUur(x.a.begin_tijd!), smal }
+  // Alles met een begin- en einduur (afspraak, activiteit) staat als tegel in het rooster; de rest bovenaan de dag.
+  // Valt het (deels) voor het eerste of na het laatste lesuur, dan krijgt het rooster daar een extra rij.
+  const metUur = (b?: string | null, e?: string | null) => !!b && !!e && minuten(e) > minuten(b)
+  const inRooster = (x: AfspraakOp) => metUur(x.a.begin_tijd, x.a.eind_tijd)
+  type Anker = number | 'voor' | 'na'
+  /** Cel waarin de tegel vastgemaakt wordt: het laatste lesuur dat vóór (of bij) het begin start, of de rij ervoor/erna */
+  const ankerCel = (begin: string): Anker => {
+    const b = minuten(begin)
+    if (b < dagBegin) return 'voor'
+    if (b >= dagEinde) return 'na'
+    return [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= b) ?? uren[0]
   }
-  /** Lesuren met een les waarnaast een afspraak staat: de les schuift naar de linkerhelft */
-  const naastAfspraak = (d: string, u: number) => lesOp(d, u).length > 0 && afsprakenOp(d).some((x) => inRooster(x) && raaktUur(x, u))
-  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && afspraakPlek(d, x).u === u).map((x) => {
-    const smal = afspraakPlek(d, x).smal
+  const ankerUur = (begin: string) => { const a = ankerCel(begin); return typeof a === 'number' ? a : a === 'voor' ? uren[0] : uren[uren.length - 1] }
+  /**
+   * Wat op hetzelfde moment valt, staat naast elkaar: lessen links, dan examens, activiteiten en afspraken.
+   * Per dag één indeling in kolommen (met de cursor erop wordt een smalle tegel groter).
+   */
+  const indelingen = new Map<string, Map<string, { i: number; n: number }>>()
+  const indeling = (d: string) => {
+    if (indelingen.has(d)) return indelingen.get(d)!
+    const tegels: Blok[] = [
+      ...examensOp(d).filter((e) => eersteUur(e.x) !== undefined).map((e) => ({ id: 'ex:' + e.id, b: minuten(e.x.begin_tijd), e: minuten(e.x.eind_tijd) })),
+      ...activiteitTegelsOp(d).map((a) => ({ id: 'act:' + a.id, b: minuten(a.begin_tijd!), e: minuten(a.eind_tijd!) })),
+      ...afsprakenOp(d).filter(inRooster).map((x) => ({ id: 'afs:' + x.a.id, b: minuten(x.a.begin_tijd!), e: minuten(x.a.eind_tijd!) })),
+    ]
+    const lesBlokken: Blok[] = uren.filter((u) => lesOp(d, u).length > 0).map((u) => ({ id: 'les:' + u, b: minuten(LESUREN[u][0]), e: minuten(LESUREN[u][1]), les: true }))
+      .filter((l) => tegels.some((t) => t.b < l.e && t.e > l.b))
+    const uit = verdeel([...lesBlokken, ...tegels])
+    indelingen.set(d, uit)
+    return uit
+  }
+  /** Lesuren met een les waarnaast een tegel staat: de les blijft in de eerste kolom */
+  const lesKolommen = (d: string, u: number) => indeling(d).get('les:' + u)?.n ?? 1
+  const afspraakTegels = (d: string, u: Anker) => afsprakenOp(d).filter((x) => inRooster(x) && ankerCel(x.a.begin_tijd!) === u).map((x) => {
     return (
-      <TijdTegel key={x.a.id} d={d} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!} smal={smal} onClick={() => setAfspraak({ a: x.a, datum: x.datum })}
+      <TijdTegel key={x.a.id} d={d} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!} kolom={indeling(d).get('afs:' + x.a.id)} onClick={() => setAfspraak({ a: x.a, datum: x.datum })}
         label={`Afspraak: ${x.a.titel}, ${afspraakTijd(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`} icoon={<CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden />}
         titel={x.a.titel} sub={`${afspraakTijd(x.a)}${x.a.plaats ? ` · ${x.a.plaats}` : ''}`} className="z-[6] border-bord bg-[color-mix(in_srgb,var(--bord)_14%,var(--surface))] shadow-sm" />
     )
   })
-  // Activiteiten met een uur: één tegel over die uren; de lessen die erdoor wegvallen, verdwijnen eronder.
-  // Een leerkracht krijgt enkel een tegel als hij zelf meegaat (anders blijven zijn weggevallen lessen gewoon zichtbaar).
+  // Activiteiten met een uur: één tegel over die uren. Voor leerlingen en ouders verdwijnen de lessen die erdoor wegvallen eronder.
+  // Een leerkracht die meegaat, ziet zijn lessen eronder verdwijnen; anders staan zijn lessen en de activiteit naast elkaar.
   const mijnLkId = basis.mijnLk(ik.id)?.id
-  const activiteitTegelsOp = (d: string) => activiteitenOp(d).filter((a) => binnenLesdag(a.begin_tijd, a.eind_tijd) && (rol !== 'leerkracht' || (!!mijnLkId && a.leerkrachten.includes(mijnLkId))))
-  const activiteitTegels = (d: string, u: number) => activiteitTegelsOp(d).filter((a) => ankerUur(a.begin_tijd!) === u).map((a) => (
-    <TijdTegel key={a.id} d={d} begin={a.begin_tijd!} einde={a.eind_tijd!} onClick={() => setActiviteit(a)}
+  const gaatMee = (a: { leerkrachten: string[] }) => !!mijnLkId && a.leerkrachten.includes(mijnLkId)
+  const activiteitTegelsOp = (d: string) => activiteitenOp(d).filter((a) => metUur(a.begin_tijd, a.eind_tijd))
+  const activiteitTegels = (d: string, u: Anker) => activiteitTegelsOp(d).filter((a) => ankerCel(a.begin_tijd!) === u).map((a) => (
+    <TijdTegel key={a.id} d={d} begin={a.begin_tijd!} einde={a.eind_tijd!} kolom={indeling(d).get('act:' + a.id)} onClick={() => setActiviteit(a)}
       label={`Activiteit: ${a.naam}, ${activiteitTijd(a)}${a.plaats ? `, ${a.plaats}` : ''}`} icoon={<CalendarRange className="size-3.5 shrink-0" aria-hidden />}
       titel={a.naam} sub={`${activiteitTijd(a)}${a.plaats ? ` · ${a.plaats}` : ''}`} className="z-[4] rounded-xl border-2 border-[color-mix(in_srgb,var(--krijt)_70%,var(--ink))] bg-[color-mix(in_srgb,var(--krijt)_30%,var(--surface))]" />
   ))
   /** Gsm: activiteiten (als tegel) en afspraken met een uur die starten in [van, tot), als rijen tussen de lessen */
   const rijenTussen = (d: string, van: number, tot: number) => [
+    ...uren.filter((u) => examenTegel(d, u, true).length).map((u) => {
+      const ex = examensOp(d).filter((e) => eersteUur(e.x) === u)
+      const b = Math.min(...ex.map((e) => minuten(e.x.begin_tijd)))
+      const tot2 = Math.max(...ex.map((e) => laatsteUur(e.x) ?? u))
+      return {
+        b, el: (
+          <div key={`ex${u}`} className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
+            <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{ex[0].x.begin_tijd.slice(0, 5)}</p><p className="text-[11px] text-muted">{tot2 > u ? `${u}e–${tot2}e` : `${u}e`}</p></div>
+            <div className="min-w-0 flex-1">{examenTegel(d, u, true)}</div>
+          </div>
+        ),
+      }
+    }),
     ...activiteitTegelsOp(d).map((a) => ({ b: minuten(a.begin_tijd!), el: <TijdRij key={a.id} begin={a.begin_tijd!} einde={a.eind_tijd!}><ActiviteitPil a={a} open={setActiviteit} className="min-h-12 flex-1 rounded-xl px-2.5 py-2 text-sm" /></TijdRij> })),
     ...afsprakenOp(d).filter((x) => x.a.begin_tijd).map((x) => ({ b: minuten(x.a.begin_tijd!), el: <TijdRij key={x.a.id} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!}><AfspraakPil x={x} open={setAfspraak} zonderUur className="min-h-12 flex-1 rounded-xl border border-l-4 border-bord px-2.5 py-2 text-sm" /></TijdRij> })),
   ].filter((r) => r.b >= van && r.b < tot).sort((x, y) => x.b - y.b).map((r) => r.el)
@@ -179,6 +206,7 @@ export function Agenda() {
   // Wie de agenda bekijkt, heeft de roosterwijzigingen van deze week gezien (het getal bij Vandaag verdwijnt)
   useEffect(() => { if (wijz.data) markeerGezien(ik.id, [...lessen.values()].flat()) }, [lessen, wijz.data, ik.id])
   const uren = UREN()
+  const dagBegin = minuten(LESUREN[uren[0]][0]), dagEinde = minuten(LESUREN[uren[uren.length - 1]][1])
   // Live: waar zitten we nu in de dag (elke 30 seconden bijgewerkt)
   const [, tik] = useState(0)
   useEffect(() => { const t = setInterval(() => tik((x) => x + 1), 30_000); return () => clearInterval(t) }, [])
@@ -196,13 +224,34 @@ export function Agenda() {
    * of als er op hetzelfde uur een andere les in de plaats komt (die krijgt dan "Vervangles voor …").
    */
   const zichtbaar = (d: string, lijst: Les[]) => {
-    const tegels = new Set(activiteitTegelsOp(d).map((a) => a.id))
+    const tegels = new Set(activiteitTegelsOp(d).filter((a) => rol !== 'leerkracht' || gaatMee(a)).map((a) => a.id))
     return lijst.filter((l) => !(l.status === 'vervalt' && ((l.wijziging?.activiteit_id && tegels.has(l.wijziging.activiteit_id)) || lijst.some((x) => x.lesuur === l.lesuur && x.status !== 'vervalt'))))
   }
   const vervangtVoor = (d: string, l: Les) => (l.status === 'vervalt' ? [] : (lessen.get(d) ?? []).filter((x) => x.lesuur === l.lesuur && x.status === 'vervalt' && x.sleutel !== l.sleutel))
   const lesOp = (d: string, u: number) => zichtbaar(d, lessen.get(d) ?? []).filter((l) => l.lesuur === u)
   const itemsBij = (d: string, l: Les) => (items.data ?? []).filter((i) => i.datum === d && i.lesgroep_id === l.lesgroep_id && i.lesuur === l.lesuur)
   const losseItems = (d: string) => (items.data ?? []).filter((i) => i.datum === d && !(lessen.get(d) ?? []).some((l) => l.lesgroep_id === i.lesgroep_id && l.lesuur === i.lesuur))
+  /** Begint of eindigt er deze week iets buiten de lesuren? Dan krijgt het rooster een rij ervoor of erna. */
+  const tijdTegelsOp = (d: string) => [
+    ...activiteitTegelsOp(d).map((a) => [minuten(a.begin_tijd!), minuten(a.eind_tijd!)]),
+    ...afsprakenOp(d).filter(inRooster).map((x) => [minuten(x.a.begin_tijd!), minuten(x.a.eind_tijd!)]),
+  ]
+  const voorVan = Math.min(dagBegin, ...dagen.flatMap((d) => tijdTegelsOp(d).map((t) => t[0])))
+  const naTot = Math.max(dagEinde, ...dagen.flatMap((d) => tijdTegelsOp(d).map((t) => t[1])))
+  const ExtraRij = ({ soort, van, tot }: { soort: 'voor' | 'na'; van: number; tot: number }) => (
+    <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line bg-surface-2/40 last:border-0" style={{ minHeight: Math.min(220, Math.max(56, Math.round((tot - van) * 0.7))) }}>
+      <div className="px-2 py-2 text-right num">
+        <p className="text-[13px] font-semibold">{klok(soort === 'voor' ? van : van)}</p>
+        <p className="text-[11px] text-muted">{soort === 'voor' ? 'voor de les' : 'na de les'}</p>
+      </div>
+      {dagen.map((d) => (
+        <div key={d} data-cel={`${d}|${soort}`} data-tijd={`${klok(van)}-${klok(tot)}`} className={cn('relative border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40')}>
+          {activiteitTegels(d, soort)}
+          {afspraakTegels(d, soort)}
+        </div>
+      ))}
+    </div>
+  )
 
   const week = (n: number) => setMaandag(iso(addDays(datum(maandag), n * 7)))
   const naarVandaag = () => {
@@ -340,6 +389,7 @@ export function Agenda() {
             )
           })}
         </div>
+        {voorVan < dagBegin && ExtraRij({ soort: 'voor', van: voorVan, tot: dagBegin })}
         {uren.map((u) => (
           <Fragment key={u}>
           <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line last:border-0">
@@ -353,7 +403,8 @@ export function Agenda() {
               const exBezet = examenInUur(d, u) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < minuten(LESUREN[u][1]) && minuten(a.eind_tijd!) > minuten(LESUREN[u][0]))
               return (
                 <div key={d} data-cel={`${d}|${u}`} data-tijd={LESUREN[u].join('-')} onClick={() => !ll.length && !exBezet && beheert && klikLes(d, undefined, u)}
-                  className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', naastAfspraak(d, u) && 'pr-[calc(50%+3px)]', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
+                  style={lesKolommen(d, u) > 1 ? { paddingRight: `calc(100% - 6px - (100% - 12px) / ${lesKolommen(d, u)} + 4px)` } : undefined}
+                  className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ex}
                   {activiteitTegels(d, u)}
@@ -394,6 +445,7 @@ export function Agenda() {
           })()}
           </Fragment>
         ))}
+        {naTot > dagEinde && ExtraRij({ soort: 'na', van: dagEinde, tot: naTot })}
       </div>
 
       {/* Gsm: dag per dag */}
@@ -430,15 +482,6 @@ export function Agenda() {
                 </button>
               ))}
               <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-                {uren.filter((u) => examenTegel(d, u, true).length).map((u) => {
-                  const tot = Math.max(...examensOp(d).filter((e) => eersteUur(e.x) === u).map((e) => laatsteUur(e.x) ?? u))
-                  return (
-                    <div key={`ex${u}`} className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
-                      <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{LESUREN[u]?.[0]}</p><p className="text-[11px] text-muted">{tot > u ? `${u}e–${tot}e` : `${u}e`}</p></div>
-                      <div className="min-w-0 flex-1">{examenTegel(d, u, true)}</div>
-                    </div>
-                  )
-                })}
                 {!dagLessen.length && !uren.some((u) => examenTegel(d, u, true).length) && !afsprakenOp(d).some((x) => x.a.begin_tijd) && !activiteitTegelsOp(d).length && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
@@ -504,6 +547,31 @@ export function Agenda() {
 }
 
 const tijdMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+const klok = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+
+type Blok = { id: string; b: number; e: number; les?: boolean }
+/** Deelt wat tegelijk valt in kolommen naast elkaar; lessen staan altijd in de eerste kolom */
+function verdeel(blokken: Blok[]) {
+  const uit = new Map<string, { i: number; n: number }>()
+  const groepen: Blok[][] = []
+  let einde = -Infinity
+  for (const b of [...blokken].sort((x, y) => x.b - y.b || x.e - y.e || x.id.localeCompare(y.id))) {
+    if (!groepen.length || b.b >= einde) { groepen.push([b]); einde = b.e } else { groepen[groepen.length - 1].push(b); einde = Math.max(einde, b.e) }
+  }
+  for (const g of groepen) {
+    const kol = new Map<string, number>()
+    for (const b of g.filter((x) => x.les)) kol.set(b.id, 0)
+    for (const b of g.filter((x) => !x.les)) {
+      const bezet = new Set(g.filter((o) => kol.has(o.id) && o.b < b.e && o.e > b.b).map((o) => kol.get(o.id)!))
+      let i = 0
+      while (bezet.has(i)) i++
+      kol.set(b.id, i)
+    }
+    const n = Math.max(...kol.values()) + 1
+    for (const [id, i] of kol) uit.set(id, { i, n })
+  }
+  return uit
+}
 /**
  * Zet een kloktijd (in minuten) om naar een y-positie in het venster, in de kolom van die dag.
  * Binnen een lesuur en in de pauzes ertussen loopt dat gelijkmatig mee met de hoogte van de rijen.
@@ -567,7 +635,7 @@ function SpanTegel({ dag, van, tot, to, style, pauzes = [], kleur, kolom = { i: 
 }
 
 /** Tegel op de plaats van zijn uur in het rooster (over lesuren en pauzes heen), vastgemaakt in de cel van het eerste lesuur */
-function TijdTegel({ d, begin, einde, smal, onClick, label, icoon, titel, sub, className }: { d: string; begin: string; einde: string; smal?: boolean; onClick: () => void; label: string; icoon: ReactNode; titel: string; sub: string; className?: string }) {
+function TijdTegel({ d, begin, einde, kolom = { i: 0, n: 1 }, onClick, label, icoon, titel, sub, className }: { d: string; begin: string; einde: string; kolom?: { i: number; n: number }; onClick: () => void; label: string; icoon: ReactNode; titel: string; sub: string; className?: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [maat, setMaat] = useState<{ top: number; hoogte: number }>()
   useHermeet(() => {
@@ -576,15 +644,16 @@ function TijdTegel({ d, begin, einde, smal, onClick, label, icoon, titel, sub, c
     const y = tijdNaarY(d)
     const b = y(tijdMin(begin)), e = y(tijdMin(einde))
     setMaat({ top: b - anker.getBoundingClientRect().top + 2, hoogte: Math.max(28, e - b - 4) })
-  }, [d, begin, einde, smal])
+  }, [d, begin, einde, kolom.i, kolom.n])
   const kort = (maat?.hoogte ?? 99) < 44
   return (
     <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label}
-      style={{ top: maat?.top, height: maat?.hoogte, minHeight: maat?.hoogte, visibility: maat ? undefined : 'hidden' }}
-      className={cn('group absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left transition-[left,box-shadow] duration-150',
+      style={{ top: maat?.top, height: maat?.hoogte, minHeight: maat?.hoogte, visibility: maat ? undefined : 'hidden',
+        left: `calc(6px + (100% - 12px) * ${kolom.i / kolom.n})`, width: `calc((100% - 12px) / ${kolom.n} - ${kolom.i < kolom.n - 1 ? 4 : 0}px)` }}
+      className={cn('group absolute overflow-hidden rounded-lg border border-l-4 px-2 text-left transition-[left,width,box-shadow] duration-150',
         // Met de cursor erop (of met het toetsenbord): volle breedte en hoog genoeg voor de hele titel
-        'hover:z-[9] hover:!h-auto hover:!left-1.5 hover:shadow-lg focus-visible:z-[9] focus-visible:!h-auto focus-visible:!left-1.5',
-        smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5 hover:flex-col hover:items-start hover:gap-0 hover:py-1' : 'flex flex-col justify-start py-1', className)}>
+        'hover:z-[9] hover:!h-auto hover:!left-1.5 hover:!w-[calc(100%-12px)] hover:shadow-lg focus-visible:z-[9] focus-visible:!h-auto focus-visible:!left-1.5 focus-visible:!w-[calc(100%-12px)]',
+        kort ? 'flex items-center gap-1.5 py-0.5 hover:flex-col hover:items-start hover:gap-0 hover:py-1' : 'flex flex-col justify-start py-1', className)}>
       <p className={cn('flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}>{icoon}<span className="truncate group-hover:whitespace-normal group-focus-visible:whitespace-normal">{titel}</span></p>
       <p className="truncate text-[11px] text-muted num group-hover:whitespace-normal group-focus-visible:whitespace-normal">{sub}</p>
     </button>

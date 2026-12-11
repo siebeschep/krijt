@@ -1,7 +1,7 @@
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Loader2, Check } from 'lucide-react'
-import { cn, initialen, TYPE_META } from '../lib/utils'
+import { X, Loader2, Check, CalendarDays } from 'lucide-react'
+import { cn, fmt, initialen, TYPE_META } from '../lib/utils'
 import type { ItemType, Profiel, Vak } from '../lib/types'
 
 /* ───────── Beheer-app: eigen paginakop, en onderdelen die je enkel mag bekijken ───────── */
@@ -207,7 +207,26 @@ export function Schakelaar({ aan, zet, label, uitleg, className }: { aan: boolea
     </button>
   )
 }
-export const Invoer = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(veldStijl, 'h-11', className)} />
+export const Invoer = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) =>
+  p.type === 'date' ? <DatumVeld className={className} {...p} /> : <input {...p} className={cn(veldStijl, 'h-11', className)} />
+
+/**
+ * Datumveld dat er overal hetzelfde uitziet (bv. "vr 11 dec. 2026"), ook in Safari op de Mac.
+ * Het echte datumveld ligt er onzichtbaar over: tikken of klikken opent de kalender van het toestel.
+ */
+function DatumVeld({ className, value, ...p }: InputHTMLAttributes<HTMLInputElement>) {
+  const v = typeof value === 'string' ? value : ''
+  const tekst = /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmt(v, 'EEEEEE d MMM yyyy') : 'Kies een datum'
+  return (
+    <div className={cn(veldStijl, 'relative flex h-11 items-center gap-2 focus-within:border-bord focus-within:ring-2 focus-within:ring-bord/25', p.disabled && 'opacity-60', p['aria-invalid'] && 'border-rood', className)}>
+      <CalendarDays className="size-4 shrink-0 text-muted" aria-hidden />
+      <span className={cn('min-w-0 flex-1 truncate whitespace-nowrap', !v && 'text-muted')} aria-hidden>{tekst}</span>
+      <input {...p} type="date" value={v}
+        onClick={(e) => { p.onClick?.(e); try { e.currentTarget.showPicker?.() } catch { /* sommige browsers openen hem zelf */ } }}
+        className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0" />
+    </div>
+  )
+}
 export const Keuze = ({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => (
   <select {...p} className={cn(veldStijl, 'h-11 pr-8', className)}>{children}</select>
 )

@@ -145,8 +145,9 @@ Deno.serve(async (req) => {
       if (rol && !ROLLEN.includes(rol)) return json({ error: "Ongeldige rol" }, 400);
       if (id === ikId && rol && rol !== "admin" && me?.rol === "admin") return json({ error: "Je kan je eigen directierol niet afnemen" }, 400);
       const upd: Record<string, unknown> = {};
-      if (voornaam) upd.voornaam = voornaam;
-      if (achternaam) upd.achternaam = achternaam;
+      if (typeof voornaam === "string" && voornaam.trim()) upd.voornaam = voornaam.trim();
+      // Een lege achternaam mag: zo kan je bv. "ADMIN 0" hernoemen naar enkel "Directie"
+      if (typeof achternaam === "string") upd.achternaam = achternaam.trim();
       if (rol) {
         upd.rol = rol;
         upd.klas_id = rol === "leerling" ? (klas_id || null) : null;
