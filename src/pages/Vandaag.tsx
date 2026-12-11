@@ -208,11 +208,11 @@ export function Vandaag() {
   const kort: { label: string; waarde: string; naar: string; dringend?: boolean }[] = rol === 'admin' ? [] : doel ? [
     { label: 'Tegen morgen', waarde: voorMorgen ? `${voorMorgen} te doen` : 'Alles klaar', naar: '/taken', dringend: voorMorgen > 0 },
     { label: 'Volgende toets', waarde: volgendeToets ? `${basis.vakVan(volgendeToets.lesgroep_id)?.naam ?? ''} · ${dagLabel(volgendeToets.datum, true).toLowerCase()}` : 'Nog niet gepland', naar: '/taken', dringend: !!volgendeToets && dagenTot(volgendeToets.datum) <= 2 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Alles volgens plan', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ] : [
     { label: 'Te publiceren', waarde: ongepubliceerd ? `${ongepubliceerd} evaluatie${ongepubliceerd > 1 ? 's' : ''}` : 'Alles zichtbaar', naar: '/resultaten', dringend: ongepubliceerd > 0 },
-    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Alles volgens plan', naar: '/agenda', dringend: wijzigingen > 0 },
+    { label: 'Roosterwijzigingen', waarde: wijzigingen ? wijzTekst : 'Geen', naar: '/agenda', dringend: wijzigingen > 0 },
     { label: 'Berichten', waarde: ongelezen ? `${ongelezen} ongelezen` : 'Alles gelezen', naar: '/berichten', dringend: ongelezen > 0 },
   ]
   const telRol = (r: string) => basis.profielen.filter((p) => p.rol === r).length
