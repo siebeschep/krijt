@@ -85,11 +85,22 @@ export function Agenda() {
   const inRooster = (x: AfspraakOp) => binnenLesdag(x.a.begin_tijd, x.a.eind_tijd)
   /** Lesuur-cel waarin de tegel vastgemaakt wordt: het laatste lesuur dat vóór (of bij) het begin start */
   const ankerUur = (begin: string) => [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= minuten(begin)) ?? uren[0]
-  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && ankerUur(x.a.begin_tijd!) === u).map((x) => {
+  /**
+   * Waar een afspraak komt: valt ze tijdens een les, dan als klein label in die les-cel (onder de les, niets wordt afgedekt).
+   * Anders als tegel op haar uur; naast een examen of activiteit in de rechterhelft.
+   */
+  const afspraakPlek = (d: string, x: AfspraakOp) => {
     const b = minuten(x.a.begin_tijd!), e = minuten(x.a.eind_tijd!)
-    // Valt er op dat moment een les, examen of activiteit? Dan komt de afspraak ernaast (rechterhelft)
-    const smal = uren.some((v) => minuten(LESUREN[v][0]) < e && minuten(LESUREN[v][1]) > b && (lesOp(d, v).length > 0 || examenInUur(d, v)))
-      || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
+    const raakt = (v: number) => minuten(LESUREN[v][0]) < e && minuten(LESUREN[v][1]) > b
+    const lesUur = uren.find((v) => raakt(v) && lesOp(d, v).length > 0)
+    if (lesUur) return { u: lesUur, label: true, smal: false }
+    const smal = uren.some((v) => raakt(v) && examenInUur(d, v)) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
+    return { u: ankerUur(x.a.begin_tijd!), label: false, smal }
+  }
+  const afspraakLabels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && afspraakPlek(d, x).label && afspraakPlek(d, x).u === u)
+    .map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="flex-none py-1" />)
+  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && !afspraakPlek(d, x).label && afspraakPlek(d, x).u === u).map((x) => {
+    const smal = afspraakPlek(d, x).smal
     return (
       <TijdTegel key={x.a.id} d={d} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!} smal={smal} onClick={() => setAfspraak({ a: x.a, datum: x.datum })}
         label={`Afspraak: ${x.a.titel}, ${afspraakTijd(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`} icoon={<CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden />}
@@ -358,6 +369,7 @@ export function Agenda() {
                       {lesInhoud(l, d)}
                     </div>
                   ))}
+                  {afspraakLabels(d, u)}
                 </div>
               )
             })}
