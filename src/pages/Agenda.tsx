@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { addDays, startOfWeek } from 'date-fns'
-import { CalendarHeart, Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
+import { Coffee, CalendarRange, CalendarHeart, Backpack, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Info, PenLine, Settings2 } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useItems, useLesonderwerpen, useMij, useStatus, useWijzigingen } from '../lib/data'
 import { markeerGezien } from '../lib/gezien'
 import { pauzeTekst, uurTekst, useExamenDagen } from '../lib/examens'
@@ -11,7 +11,8 @@ import { cn, dagLabel, DAGEN_KORT, datum, fmt, iso, ISO_WEEKDAG, LESUREN, naam, 
 import { ItemDetail, ItemFormulier } from '../components/Items'
 import { ActiviteitPil, ActiviteitVenster, useActiviteitenOp } from '../components/Activiteiten'
 import { AfspraakPil, AfspraakVenster, Uitnodigingen, type AfspraakOpen } from '../components/Afspraken'
-import { tijdTekst, useAfsprakenOp, useUitnodigingen, type AfspraakOp } from '../lib/afspraken'
+import { tijdTekst as afspraakTijd, useAfsprakenOp, useUitnodigingen, type AfspraakOp } from '../lib/afspraken'
+import { tijdTekst as activiteitTijd } from '../lib/activiteiten'
 import { KlasOpties, LesStatus, PauzeBalk, wijzigingTekst } from '../components/Rooster'
 import { LesuurVenster } from '../components/LesuurVenster'
 import { OnderwerpVenster } from '../components/Lesonderwerp'
@@ -79,16 +80,36 @@ export function Agenda() {
       const pauzes = 'pauzes' in x ? (x.pauzes ?? []).map((p) => ({ van: minuten(p.van), tot: minuten(p.van) + p.minuten, label: `Pauze ${pauzeTekst(p)}` })) : []
       return <SpanTegel key={id} dag={d} van={`${d}|${u}`} tot={`${d}|${tot}`} pauzes={pauzes} kleur={kleur} kolom={kolom} {...props}>{inhoud}</SpanTegel>
     })
-  // Afspraken met een uur dat binnen de lesdag valt, staan als tegel in het rooster (de rest bovenaan de dag)
-  const inRooster = (x: AfspraakOp) => !!x.a.begin_tijd && !!x.a.eind_tijd && minuten(x.a.begin_tijd) < minuten(LESUREN[uren[uren.length - 1]][1]) && minuten(x.a.eind_tijd) > minuten(LESUREN[uren[0]][0])
+  // Iets met een uur dat binnen de lesdag valt (afspraak, activiteit) staat als tegel in het rooster; de rest bovenaan de dag
+  const binnenLesdag = (b?: string | null, e?: string | null) => !!b && !!e && minuten(b) < minuten(LESUREN[uren[uren.length - 1]][1]) && minuten(e) > minuten(LESUREN[uren[0]][0])
+  const inRooster = (x: AfspraakOp) => binnenLesdag(x.a.begin_tijd, x.a.eind_tijd)
   /** Lesuur-cel waarin de tegel vastgemaakt wordt: het laatste lesuur dat vóór (of bij) het begin start */
-  const ankerUur = (x: AfspraakOp) => [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= minuten(x.a.begin_tijd!)) ?? uren[0]
-  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && ankerUur(x) === u).map((x) => {
+  const ankerUur = (begin: string) => [...uren].reverse().find((u) => minuten(LESUREN[u][0]) <= minuten(begin)) ?? uren[0]
+  const afspraakTegels = (d: string, u: number) => afsprakenOp(d).filter((x) => inRooster(x) && ankerUur(x.a.begin_tijd!) === u).map((x) => {
     const b = minuten(x.a.begin_tijd!), e = minuten(x.a.eind_tijd!)
-    // Valt er op dat moment een les of examen? Dan komt de afspraak ernaast (rechterhelft)
+    // Valt er op dat moment een les, examen of activiteit? Dan komt de afspraak ernaast (rechterhelft)
     const smal = uren.some((v) => minuten(LESUREN[v][0]) < e && minuten(LESUREN[v][1]) > b && (lesOp(d, v).length > 0 || examenInUur(d, v)))
-    return <AfspraakTegel key={x.a.id} x={x} d={d} smal={smal} open={setAfspraak} />
+      || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < e && minuten(a.eind_tijd!) > b)
+    return (
+      <TijdTegel key={x.a.id} d={d} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!} smal={smal} onClick={() => setAfspraak({ a: x.a, datum: x.datum })}
+        label={`Afspraak: ${x.a.titel}, ${afspraakTijd(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`} icoon={<CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden />}
+        titel={x.a.titel} sub={`${afspraakTijd(x.a)}${x.a.plaats ? ` · ${x.a.plaats}` : ''}`} className="z-[6] border-bord bg-[color-mix(in_srgb,var(--bord)_14%,var(--surface))] shadow-sm" />
+    )
   })
+  // Activiteiten met een uur: één tegel over die uren; de lessen die erdoor wegvallen, verdwijnen eronder.
+  // Een leerkracht krijgt enkel een tegel als hij zelf meegaat (anders blijven zijn weggevallen lessen gewoon zichtbaar).
+  const mijnLkId = basis.mijnLk(ik.id)?.id
+  const activiteitTegelsOp = (d: string) => activiteitenOp(d).filter((a) => binnenLesdag(a.begin_tijd, a.eind_tijd) && (rol !== 'leerkracht' || (!!mijnLkId && a.leerkrachten.includes(mijnLkId))))
+  const activiteitTegels = (d: string, u: number) => activiteitTegelsOp(d).filter((a) => ankerUur(a.begin_tijd!) === u).map((a) => (
+    <TijdTegel key={a.id} d={d} begin={a.begin_tijd!} einde={a.eind_tijd!} onClick={() => setActiviteit(a)}
+      label={`Activiteit: ${a.naam}, ${activiteitTijd(a)}${a.plaats ? `, ${a.plaats}` : ''}`} icoon={<CalendarRange className="size-3.5 shrink-0" aria-hidden />}
+      titel={a.naam} sub={`${activiteitTijd(a)}${a.plaats ? ` · ${a.plaats}` : ''}`} className="z-[4] rounded-xl border-2 border-[color-mix(in_srgb,var(--krijt)_70%,var(--ink))] bg-[color-mix(in_srgb,var(--krijt)_30%,var(--surface))]" />
+  ))
+  /** Gsm: activiteiten (als tegel) en afspraken met een uur die starten in [van, tot), als rijen tussen de lessen */
+  const rijenTussen = (d: string, van: number, tot: number) => [
+    ...activiteitTegelsOp(d).map((a) => ({ b: minuten(a.begin_tijd!), el: <TijdRij key={a.id} begin={a.begin_tijd!} einde={a.eind_tijd!}><ActiviteitPil a={a} open={setActiviteit} className="min-h-12 flex-1 rounded-xl px-2.5 py-2 text-sm" /></TijdRij> })),
+    ...afsprakenOp(d).filter((x) => x.a.begin_tijd).map((x) => ({ b: minuten(x.a.begin_tijd!), el: <TijdRij key={x.a.id} begin={x.a.begin_tijd!} einde={x.a.eind_tijd!}><AfspraakPil x={x} open={setAfspraak} zonderUur className="min-h-12 flex-1 rounded-xl border border-l-4 border-bord px-2.5 py-2 text-sm" /></TijdRij> })),
+  ].filter((r) => r.b >= van && r.b < tot).sort((x, y) => x.b - y.b).map((r) => r.el)
   const ExamenPillen = ({ d, groot, enkelBuiten }: { d: string; groot?: boolean; enkelBuiten?: boolean }) => {
     const alles = examenOp(d)
     // Op de computer staan ze in het rooster; hier enkel wat buiten de lesuren valt
@@ -161,7 +182,16 @@ export function Agenda() {
     </div>
   )
 
-  const lesOp = (d: string, u: number) => (lessen.get(d) ?? []).filter((l) => l.lesuur === u)
+  /**
+   * Lessen die je ziet: een weggevallen les verdwijnt als er een activiteitstegel over ligt,
+   * of als er op hetzelfde uur een andere les in de plaats komt (die krijgt dan "Vervangles voor …").
+   */
+  const zichtbaar = (d: string, lijst: Les[]) => {
+    const tegels = new Set(activiteitTegelsOp(d).map((a) => a.id))
+    return lijst.filter((l) => !(l.status === 'vervalt' && ((l.wijziging?.activiteit_id && tegels.has(l.wijziging.activiteit_id)) || lijst.some((x) => x.lesuur === l.lesuur && x.status !== 'vervalt'))))
+  }
+  const vervangtVoor = (d: string, l: Les) => (l.status === 'vervalt' ? [] : (lessen.get(d) ?? []).filter((x) => x.lesuur === l.lesuur && x.status === 'vervalt' && x.sleutel !== l.sleutel))
+  const lesOp = (d: string, u: number) => zichtbaar(d, lessen.get(d) ?? []).filter((l) => l.lesuur === u)
   const itemsBij = (d: string, l: Les) => (items.data ?? []).filter((i) => i.datum === d && i.lesgroep_id === l.lesgroep_id && i.lesuur === l.lesuur)
   const losseItems = (d: string) => (items.data ?? []).filter((i) => i.datum === d && !(lessen.get(d) ?? []).some((l) => l.lesgroep_id === i.lesgroep_id && l.lesuur === i.lesuur))
 
@@ -200,6 +230,7 @@ export function Agenda() {
     const lg = basis.lesgroep.get(l.lesgroep_id)
     const vak = basis.vak.get(lg?.vak_id ?? '')
     const uitleg = wijzigingTekst(l, pNaam)
+    const vervangt = vervangtVoor(d, l)
     return (
       <>
         <span className={cn('block truncate text-[13px] font-semibold', l.status === 'vervalt' && 'line-through opacity-60')} style={{ color: `color-mix(in srgb, ${vak?.kleur ?? 'var(--ink)'} 78%, var(--ink))` }}>{vak?.naam}</span>
@@ -208,7 +239,15 @@ export function Agenda() {
         <p className="truncate text-[11px] text-muted" title={uitleg}>
           {rol === 'leerkracht' ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>
         </p>
-        {l.status !== 'normaal' && (
+        {vervangt.length > 0 ? (
+          <div className="mt-1 flex min-w-0 items-center gap-1">
+            <span className="shrink-0 rounded bg-bord-soft px-1.5 py-0.5 text-[10px] font-semibold text-bord">Vervangles</span>
+            <span className="truncate text-[10px] text-muted">voor {vervangt.map((x) => {
+              const g = basis.lesgroep.get(x.lesgroep_id)
+              return `${basis.vak.get(g?.vak_id ?? '')?.naam ?? ''}${rol === 'leerkracht' ? ` ${basis.klas.get(g?.klas_id ?? '')?.naam ?? ''}` : ''}`.trim()
+            }).join(', ')}</span>
+          </div>
+        ) : l.status !== 'normaal' && (
           <div className="mt-1 flex min-w-0 items-center gap-1"><LesStatus les={l} klein />{uitleg && <span className="truncate text-[10px] text-muted" title={uitleg}>{uitleg}</span>}</div>
         )}
         <div className="mt-1 space-y-0.5">{itemsBij(d, l).map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>
@@ -250,6 +289,8 @@ export function Agenda() {
         // Een verplaatsing (weg + elders) telt als één wijziging
         const alleW = dagen.flatMap((d) => (lessen.get(d) ?? []).filter((l) => l.status !== 'normaal').map((l) => ({ d, l })))
         const gewijzigd = alleW.filter(({ l }) => !l.wijziging?.koppel || l.status === 'vervalt' || !alleW.some((x) => x.l !== l && x.l.wijziging?.koppel === l.wijziging?.koppel))
+          // Een weggevallen les met een vervangles op hetzelfde uur: enkel de vervangles tonen
+          .filter(({ d, l }) => !(l.status === 'vervalt' && (lessen.get(d) ?? []).some((x) => x.lesuur === l.lesuur && x.status !== 'vervalt')))
         if (!gewijzigd.length) return null
         return (
           <section aria-label="Roosterwijzigingen deze week" className="mb-4 rounded-2xl border border-oranje/40 bg-[color-mix(in_srgb,var(--krijt)_14%,var(--surface))] px-4 py-3">
@@ -257,7 +298,7 @@ export function Agenda() {
             <ul className="mt-1 space-y-0.5 text-sm">
               {(alleWijz || gewijzigd.length <= 3 ? gewijzigd : gewijzigd.slice(0, 2)).map(({ d, l }) => (
                 <li key={l.sleutel}>
-                  <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{l.wijziging?.koppel ? 'verplaatst' : l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
+                  <span className="first-letter:uppercase inline-block">{dagLabel(d, true)}</span>, {l.lesuur}e uur · {basis.vakVan(l.lesgroep_id)?.naam}{rol === 'admin' || rol === 'leerkracht' ? ` (${basis.klas.get(basis.lesgroep.get(l.lesgroep_id)?.klas_id ?? '')?.naam})` : ''}: <b className="font-semibold">{vervangtVoor(d, l).length ? `vervangles voor ${vervangtVoor(d, l).map((x) => basis.vakVan(x.lesgroep_id)?.naam).join(', ')}` : l.wijziging?.koppel ? 'verplaatst' : l.status === 'vervalt' ? 'valt weg' : l.status === 'extra' ? 'extra les' : 'gewijzigd'}</b>
                   {wijzigingTekst(l, pNaam) && <span className="text-muted"> – {wijzigingTekst(l, pNaam)}</span>}
                 </li>
               ))}
@@ -282,7 +323,7 @@ export function Agenda() {
                 <p className="text-xs font-medium text-muted uppercase">{DAGEN_KORT[(k + 1) % 7]}</p>
                 <p className={cn('text-lg leading-tight font-semibold num', d === vandaag() && 'text-bord')}>{fmt(d, 'd MMM')}</p>
                 {basis.vakantieLabel(d) && <p className="mt-1 truncate rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted" title={basis.vakantieLabel(d)}>{basis.vakantieLabel(d)}</p>}
-                {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
+                {activiteitenOp(d).filter((a) => !activiteitTegelsOp(d).includes(a)).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="mt-1" />)}
                 {afsprakenOp(d).filter((x) => !inRooster(x)).map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="mt-1" />)}
                 <ExamenPillen d={d} enkelBuiten />
                 {los.length > 0 && <div className="mt-1.5 space-y-0.5">{los.map((i) => <ItemChip key={i.id} item={i} klaar={klaar?.has(i.id)} open={setOpen} />)}</div>}
@@ -300,12 +341,13 @@ export function Agenda() {
             {dagen.map((d) => {
               const ll = lesOp(d, u)
               const ex = examenTegel(d, u)
-              const exBezet = examenInUur(d, u)
+              const exBezet = examenInUur(d, u) || activiteitTegelsOp(d).some((a) => minuten(a.begin_tijd!) < minuten(LESUREN[u][1]) && minuten(a.eind_tijd!) > minuten(LESUREN[u][0]))
               return (
                 <div key={d} data-cel={`${d}|${u}`} data-tijd={LESUREN[u].join('-')} onClick={() => !ll.length && !exBezet && beheert && klikLes(d, undefined, u)}
                   className={cn('relative flex min-h-[64px] flex-col gap-1 border-l border-line p-1.5', d === vandaag() && 'bg-bord-soft/40', beheert && !ll.length && !exBezet && 'cursor-pointer hover:bg-surface-2/60')}>
                   {d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === u && <NuLijn deel={nu.deel} tijd={nu.tijd} />}
                   {ex}
+                  {activiteitTegels(d, u)}
                   {afspraakTegels(d, u)}
                   {ll.map((l) => (
                     <div key={l.sleutel} {...knop(() => klikLes(d, l))} style={tegelStijl(l, d)}
@@ -320,7 +362,20 @@ export function Agenda() {
               )
             })}
           </div>
-          {u !== uren[uren.length - 1] && pauzeNa(u) && <PauzeBalk {...pauzeNa(u)!} nu={dagen.includes(vandaag()) && nu && 'pauzeNa' in nu && nu.pauzeNa === u ? nu.tijd : undefined} className="border-b border-line pl-4" />}
+          {u !== uren[uren.length - 1] && pauzeNa(u) && (() => {
+            // Pauzerij: het uur staat links in de tijdkolom (zoals bij de lesuren), zodat tegels die eroverheen lopen niets afdekken
+            const p = pauzeNa(u)!
+            const bezig = dagen.includes(vandaag()) && nu && 'pauzeNa' in nu && nu.pauzeNa === u
+            return (
+              <div className="grid grid-cols-[64px_repeat(5,minmax(0,1fr))] border-b border-line bg-surface-2/70" title={`${p.naam} ${p.begin}–${p.einde}`}>
+                <div className={cn('flex items-center justify-end gap-1 px-2 py-1 text-right num', bezig ? 'text-rood' : 'text-muted')}>
+                  <Coffee className="size-3 shrink-0" aria-hidden />
+                  <span className="text-[11px] leading-tight font-semibold">{p.begin}<span className="sr-only"> tot {p.einde}: {p.naam}</span></span>
+                </div>
+                {dagen.map((d) => <div key={d} className={cn('border-l border-line', d === vandaag() && bezig && 'bg-rood-soft/50')} />)}
+              </div>
+            )
+          })()}
           </Fragment>
         ))}
       </div>
@@ -344,11 +399,11 @@ export function Agenda() {
         {(() => {
           const d = dagen[dagIdx]
           const los = losseItems(d)
-          const dagLessen = lessen.get(d) ?? []
+          const dagLessen = zichtbaar(d, lessen.get(d) ?? [])
           return (
             <div className="space-y-2">
               <h2 className="px-1 text-base font-semibold first-letter:uppercase" aria-live="polite">{fmt(d, 'EEEE d MMMM')}{d === vandaag() ? ' · vandaag' : ''}</h2>
-              {activiteitenOp(d).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
+              {activiteitenOp(d).filter((a) => !activiteitTegelsOp(d).includes(a)).map((a) => <ActiviteitPil key={a.id} a={a} open={setActiviteit} className="rounded-xl px-3 py-2.5 text-sm" />)}
               {afsprakenOp(d).filter((x) => !x.a.begin_tijd).map((x) => <AfspraakPil key={x.a.id} x={x} open={setAfspraak} className="rounded-xl px-3 py-2.5 text-sm" />)}
               <ExamenPillen d={d} groot enkelBuiten />
               {los.map((i) => (
@@ -368,11 +423,10 @@ export function Agenda() {
                     </div>
                   )
                 })}
-                {!dagLessen.length && !uren.some((u) => examenTegel(d, u, true).length) && !afsprakenOp(d).some((x) => x.a.begin_tijd) && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
+                {!dagLessen.length && !uren.some((u) => examenTegel(d, u, true).length) && !afsprakenOp(d).some((x) => x.a.begin_tijd) && !activiteitTegelsOp(d).length && <p className="p-6 text-center text-muted">{basis.vakantieOp(d) ? `${basis.vakantieOp(d)} – geen lessen.` : 'Geen lessen gepland op deze dag.'}</p>}
                 {dagLessen.map((l, idx) => (
                   <Fragment key={l.sleutel}>
-                  {afsprakenOp(d).filter((x) => x.a.begin_tijd && minuten(x.a.begin_tijd) < minuten(LESUREN[l.lesuur]?.[0] ?? '00:00') && (idx === 0 || minuten(x.a.begin_tijd) >= minuten(LESUREN[dagLessen[idx - 1].lesuur]?.[0] ?? '00:00')))
-                    .map((x) => <AfspraakRij key={x.a.id} x={x} open={setAfspraak} />)}
+                  {rijenTussen(d, idx === 0 ? -1 : minuten(LESUREN[dagLessen[idx - 1].lesuur]?.[0] ?? '00:00'), minuten(LESUREN[l.lesuur]?.[0] ?? '00:00'))}
                   {idx > 0 && pauzesTussen(dagLessen[idx - 1].lesuur, l.lesuur).map((p) => <PauzeBalk key={p.begin} {...p} nu={d === vandaag() && nu && 'pauzeNa' in nu && p.begin <= nu.tijd && nu.tijd < p.einde ? nu.tijd : undefined} className="border-b border-line" />)}
                   <div {...knop(() => klikLes(d, l))} className={cn('relative flex w-full cursor-pointer items-stretch gap-3 border-b border-line p-2 text-left last:border-0', d === vandaag() && nu && 'lesuur' in nu && nu.lesuur === l.lesuur && 'bg-rood-soft/30')}
                     aria-label={`${basis.vakVan(l.lesgroep_id)?.naam}, ${l.lesuur}e uur – ${zonderOnderwerp(d, l) ? 'lesonderwerp invullen' : 'meer info'}`}>
@@ -388,8 +442,7 @@ export function Agenda() {
                   </div>
                   </Fragment>
                 ))}
-                {afsprakenOp(d).filter((x) => x.a.begin_tijd && (!dagLessen.length || minuten(x.a.begin_tijd) >= minuten(LESUREN[dagLessen[dagLessen.length - 1].lesuur]?.[0] ?? '00:00')))
-                  .map((x) => <AfspraakRij key={x.a.id} x={x} open={setAfspraak} />)}
+                {rijenTussen(d, dagLessen.length ? minuten(LESUREN[dagLessen[dagLessen.length - 1].lesuur]?.[0] ?? '00:00') : -1, 24 * 60)}
               </div>
             </div>
           )
@@ -496,36 +549,34 @@ function SpanTegel({ dag, van, tot, to, style, pauzes = [], kleur, kolom = { i: 
   )
 }
 
-/** Afspraak als tegel in het rooster, op de plaats van haar uur (over lesuren en pauzes heen) */
-function AfspraakTegel({ x, d, smal, open }: { x: AfspraakOp; d: string; smal: boolean; open: (o: AfspraakOpen) => void }) {
+/** Tegel op de plaats van zijn uur in het rooster (over lesuren en pauzes heen), vastgemaakt in de cel van het eerste lesuur */
+function TijdTegel({ d, begin, einde, smal, onClick, label, icoon, titel, sub, className }: { d: string; begin: string; einde: string; smal?: boolean; onClick: () => void; label: string; icoon: ReactNode; titel: string; sub: string; className?: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [maat, setMaat] = useState<{ top: number; hoogte: number }>()
   useHermeet(() => {
     const anker = ref.current?.parentElement
     if (!anker) return
     const y = tijdNaarY(d)
-    const b = y(tijdMin(x.a.begin_tijd!)), e = y(tijdMin(x.a.eind_tijd!))
+    const b = y(tijdMin(begin)), e = y(tijdMin(einde))
     setMaat({ top: b - anker.getBoundingClientRect().top + 2, hoogte: Math.max(28, e - b - 4) })
-  }, [d, x.a.begin_tijd, x.a.eind_tijd, smal])
+  }, [d, begin, einde, smal])
   const kort = (maat?.hoogte ?? 99) < 44
   return (
-    <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); open({ a: x.a, datum: x.datum }) }}
-      aria-label={`Afspraak: ${x.a.titel}, ${tijdTekst(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`}
+    <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); onClick() }} aria-label={label}
       style={{ top: maat?.top, height: maat?.hoogte, visibility: maat ? undefined : 'hidden' }}
-      className={cn('absolute right-1.5 z-[6] overflow-hidden rounded-lg border border-l-4 border-bord bg-[color-mix(in_srgb,var(--bord)_14%,var(--surface))] px-2 text-left shadow-sm hover:brightness-[.97]',
-        smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5' : 'py-1')}>
-      <p className={cn('flex min-w-0 items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}><CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden /><span className="truncate">{x.a.titel}</span></p>
-      <p className="truncate text-[11px] text-muted num">{tijdTekst(x.a)}{x.a.plaats ? ` · ${x.a.plaats}` : ''}</p>
+      className={cn('absolute right-1.5 overflow-hidden rounded-lg border border-l-4 px-2 text-left hover:brightness-[.97]', smal ? 'left-1/2' : 'left-1.5', kort ? 'flex items-center gap-1.5 py-0.5' : 'flex flex-col justify-start py-1', className)}>
+      <p className={cn('flex min-w-0 items-center gap-1 text-xs font-semibold text-ink', kort && 'shrink-0')}>{icoon}<span className="truncate">{titel}</span></p>
+      <p className="truncate text-[11px] text-muted num">{sub}</p>
     </button>
   )
 }
 
-/** Gsm: afspraak met een uur als rij tussen de lessen */
-function AfspraakRij({ x, open }: { x: AfspraakOp; open: (o: AfspraakOpen) => void }) {
+/** Gsm: iets met een uur als rij tussen de lessen */
+function TijdRij({ begin, einde, children }: { begin: string; einde: string; children: ReactNode }) {
   return (
     <div className="flex items-stretch gap-3 border-b border-line p-2 last:border-0">
-      <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{x.a.begin_tijd!.slice(0, 5)}</p><p className="text-[11px] text-muted">{x.a.eind_tijd!.slice(0, 5)}</p></div>
-      <AfspraakPil x={x} open={open} zonderUur className="min-h-12 flex-1 rounded-xl border border-l-4 border-bord px-2.5 py-2 text-sm" />
+      <div className="w-11 shrink-0 self-center text-right num"><p className="text-sm font-semibold">{begin.slice(0, 5)}</p><p className="text-[11px] text-muted">{einde.slice(0, 5)}</p></div>
+      {children}
     </div>
   )
 }

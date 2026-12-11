@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarPlus, CalendarRange, ChevronRight, ClipboardList, GraduationCap, Inbox, Pin, Sparkles, Sun } from 'lucide-react'
 import { lkNaam, onderwerpSleutel, useEvaluaties, useInbox, useItems, useLesonderwerpen, useMij, usePrikbord, useSessies, useStatus, useWijzigingen } from '../lib/data'
-import { lessenOpDag, namenVan, telWijzigingen } from '../lib/rooster'
+import { lessenOpDag, namenVan, telWijzigingen, type Les } from '../lib/rooster'
 import { markeerGezien } from '../lib/gezien'
 import type { Activiteit, AgendaItem } from '../lib/types'
 import { tijdTekst } from '../lib/activiteiten'
@@ -29,7 +29,10 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
   const onderwerpen = useLesonderwerpen(dag, dag)
   const nu = dag === vandaag() ? huidigLesuur() : null
   const wd = ISO_WEEKDAG(dag)
-  const lessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
+  const alleLessen = lessenOpDag(dag, lesgroepIds, basis, wijz.data ?? [], rol === 'leerkracht' ? basis.mijnLk(ik.id)?.id ?? '-' : undefined)
+  // Valt een les weg en komt er op hetzelfde uur een andere in de plaats? Dan enkel de nieuwe, met "Vervangles voor …"
+  const lessen = alleLessen.filter((l) => !(l.status === 'vervalt' && alleLessen.some((x) => x.lesuur === l.lesuur && x.status !== 'vervalt')))
+  const vervangt = (l: Les) => (l.status === 'vervalt' ? [] : alleLessen.filter((x) => x.lesuur === l.lesuur && x.status === 'vervalt'))
   const pNaam = (id: string) => lkNaam(basis.leerkracht.get(id))
   if (!lessen.length) return <Leeg icoon={<Sun className="size-5" />} titel={basis.vakantieOp(dag) ?? (basis.examenOp(dag) ? 'Examenperiode' : 'Geen lessen')} tekst={basis.vakantieOp(dag) ? 'Geen lessen. Geniet ervan.' : basis.examenOp(dag) ? 'Geen gewone lessen. Je examens staan bovenaan.' : 'Geniet ervan.'} />
   return (
@@ -43,6 +46,7 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
         const labels = l.status !== 'vervalt' ? extra.slice(0, 2) : []
         const onderwerp = onderwerpen.data?.get(onderwerpSleutel(l.lesgroep_id, dag, l.lesuur))
         const zonder = rol === 'leerkracht' && onderwerpen.isSuccess && l.status !== 'vervalt' && !onderwerp
+        const voor = vervangt(l).map((x) => { const g = basis.lesgroep.get(x.lesgroep_id); return `${basis.vak.get(g?.vak_id ?? '')?.naam ?? ''}${toonKlas ? ` ${basis.klas.get(g?.klas_id ?? '')?.naam ?? ''}` : ''}`.trim() })
         return (
           <Fragment key={l.sleutel}>
           {idx > 0 && pauzesTussen(lessen[idx - 1].lesuur, l.lesuur).map((p) => <li key={p.begin}><PauzeBalk {...p} className="rounded-xl bg-transparent" /></li>)}
@@ -58,8 +62,8 @@ function Lessen({ lesgroepIds, dag, items, toonKlas }: { lesgroepIds: string[]; 
               {onderwerp ? <p className="text-sm break-words">{onderwerp}</p> : zonder && <p className="text-xs italic text-muted">Nog geen lesonderwerp</p>}
               <p className="text-xs break-words text-muted">{toonKlas ? basis.klas.get(lg?.klas_id ?? '')?.naam : namenVan(l)} · <span className={cn(l.wijziging?.lokaal && 'font-semibold text-oranje')}>{l.lokaal ?? '–'}</span>{uitleg ? ` · ${uitleg}` : ''}</p>
               {(l.status !== 'normaal' || labels.length > 0) && (
-                <div className="mt-1 flex flex-wrap gap-1">
-                  <LesStatus les={l} />
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  {voor.length ? <><span className="rounded-md bg-bord-soft px-1.5 py-0.5 text-xs font-semibold text-bord">Vervangles</span><span className="text-xs text-muted">voor {voor.join(', ')}</span></> : <LesStatus les={l} />}
                   {labels.map((i) => <TypeLabel key={i.id} type={i.type} />)}
                 </div>
               )}
