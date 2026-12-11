@@ -13,14 +13,15 @@ export type AfspraakOpen = { a?: Afspraak; datum?: string } | null
 const kleur = 'bg-[color-mix(in_srgb,var(--bord)_16%,var(--surface))]'
 
 /** Kleine knop in de agenda */
-export function AfspraakPil({ x, open, className }: { x: AfspraakOp; open: (o: AfspraakOpen) => void; className?: string }) {
+export function AfspraakPil({ x, open, className, zonderUur }: { x: AfspraakOp; open: (o: AfspraakOpen) => void; className?: string; zonderUur?: boolean }) {
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); open({ a: x.a, datum: x.datum }) }}
       aria-label={`Afspraak: ${x.a.titel}, ${tijdTekst(x.a)}${x.a.plaats ? `, ${x.a.plaats}` : ''}`}
       className={cn('flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs font-semibold text-ink hover:brightness-95', kleur, className)}>
       <CalendarHeart className="size-3.5 shrink-0 text-bord" aria-hidden />
-      {x.a.begin_tijd && <span className="shrink-0 font-normal text-muted num">{x.a.begin_tijd.slice(0, 5)}</span>}
+      {x.a.begin_tijd && !zonderUur && <span className="shrink-0 font-normal text-muted num">{x.a.begin_tijd.slice(0, 5)}</span>}
       <span className="truncate">{x.a.titel}</span>
+      {zonderUur && x.a.plaats && <span className="ml-auto shrink-0 pl-1 font-normal text-muted">{x.a.plaats}</span>}
     </button>
   )
 }
@@ -107,6 +108,9 @@ function AfspraakBewerken({ a, datum, sluit }: { a?: Afspraak; datum?: string; s
     if (!f.datum) return setFout('Kies een dag.')
     if (!f.heleDag && f.einde <= f.begin) return setFout('Het einduur ligt vóór het beginuur.')
     if (f.herhaal !== 'nooit' && f.tot && f.tot < f.datum) return setFout('Herhalen tot een dag vóór de afspraak kan niet.')
+    // Uitnodigen voor iets dat al voorbij is, heeft geen zin: niemand kan nog antwoorden
+    const laatste = f.herhaal === 'nooit' ? f.datum : f.tot || '9999-12-31'
+    if (magDelen && f.klassen.length + f.lesgroepen.length + f.personen.length > 0 && laatste < vandaag()) return setFout('Die dag is al voorbij. Kies een dag vanaf vandaag om iemand uit te nodigen.')
     setFout('')
     setBezig(true)
     try {
@@ -144,7 +148,7 @@ function AfspraakBewerken({ a, datum, sluit }: { a?: Afspraak; datum?: string; s
       <div className="space-y-4">
         <Veld label="Titel" verplicht><Invoer value={f.titel} onChange={(e) => setF({ ...f, titel: e.target.value })} maxLength={120} placeholder="Bv. Tandarts, oudercontact, inhaaltoets" autoFocus={!a} /></Veld>
         <div className="flex flex-wrap items-end gap-3">
-          <Veld label="Dag" className="min-w-40 flex-1"><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
+          <Veld label="Dag" className="min-w-40 flex-1" hint={f.datum && f.datum < vandaag() && f.herhaal === 'nooit' ? 'Die dag is al voorbij.' : undefined}><Invoer type="date" value={f.datum} onChange={(e) => setF({ ...f, datum: e.target.value })} /></Veld>
           {!f.heleDag && <>
             <Veld label="Van" className="w-32"><Invoer type="time" value={f.begin} onChange={(e) => setF({ ...f, begin: e.target.value })} /></Veld>
             <Veld label="Tot" className="w-32"><Invoer type="time" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} /></Veld>
